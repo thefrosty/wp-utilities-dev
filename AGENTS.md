@@ -30,7 +30,8 @@ and the README.
 - `actions/<name>/action.yml` - Composite GitHub Actions, used as `thefrosty/wp-utilities-dev/actions/<name>@main`.
   `actions/ci-setup` (PHP + Composer setup and the changed-files list) moved here from `thefrosty/ci-setup`. Its
   changed files come from the PR's file list (`gh api .../pulls/N/files`), falling back to `compare/base...head`;
-  `actions/playwright` runs a project's Playwright suite and uploads the report.
+  `actions/playwright` runs a project's Playwright suite and uploads the report; `actions/typos` wraps
+  `crate-ci/typos`, pinned only here so Dependabot updates it in one place (this repo's own `typos.yml` uses it).
   Don't `export-ignore` `actions/`: Actions downloads the repository archive, which leaves out export-ignored paths.
 - `e2e/` - Shared Playwright pieces for live-site browser tests: `config.js` (`createConfig`), `fixtures.js` (analytics
   blocking), `helpers.js` (`createHelpers`, `visit`, `expectStatus`), `suites.js` (`definePageTests` and friends),
