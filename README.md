@@ -81,41 +81,16 @@ Inputs: `php-version` and `extensions-cache-key` (required), `token` (required; 
 
 ## Browser tests (e2e)
 
-`e2e/` holds shared [Playwright](https://playwright.dev) pieces for testing a live WordPress site. It's a Node module,
-so projects install it from GitHub (it isn't published to npm) next to their own `@playwright/test`:
+`e2e/` holds shared [Playwright](https://playwright.dev) pieces for testing a live WordPress site: a config factory
+(`createConfig`), a `test` that blocks analytics, page checks (`createHelpers().visit()`, `expectStatus()`), and spec
+generators for page renders, the 404 template, analytics and the feed/sitemap. Projects install it from GitHub next to
+their own `@playwright/test`:
 
 ```bash
 npm install --save-dev @playwright/test github:thefrosty/wp-utilities-dev
 ```
 
-| Export | What it does |
-|---|---|
-| `createConfig({ baseURL })` | Playwright config: `BASE_URL` (env) overrides `baseURL`, `E2E_BYPASS_TOKEN` (env) is sent as an `x-e2e-token` header (for a Cloudflare WAF bypass rule), desktop + mobile Chromium projects (`@desktop-only` in a title skips mobile), and CI retries/workers/reporters. `overrides` merges anything else. |
-| `test`, `expect`, `createTest({ hosts, koko })` | `test` with analytics requests aborted in every browser context: Google Analytics/Tag, Jetpack Stats, Cloudflare Web Analytics and Koko Analytics by default. |
-| `createHelpers({ chrome, breadcrumbs })` | `visit(page, path, { status })` opens a page and checks the status, no PHP error output, the theme's header and main area (`chrome`, default `header` / `main`) and no uncaught JS errors. `breadcrumbs(page)` returns the trail (default `.breadcrumb-trail`). |
-| `expectStatus()`, `describeResponse()`, `trackPageErrors()`, `trackFailedResponses()` | Lower-level checks. A Cloudflare challenge (`cf-mitigated: challenge`) skips the test instead of failing it. |
-| `definePageTests(pages)` | One test per page: title, body class, heading and breadcrumbs. |
-| `defineNotFoundTest()`, `defineAnalyticsTest()`, `defineFeedAndSitemapTests()` | The 404 template, "no analytics request leaves the browser", and `/feed/` + `/wp-sitemap.xml`. |
-
-```js
-// tests/e2e/playwright.config.js
-module.exports = require('@thefrosty/wp-utilities-dev/e2e').createConfig({ baseURL: 'https://example.com' })
-```
-
-```js
-// tests/e2e/specs/site.spec.js
-const { createHelpers, definePageTests, defineNotFoundTest } = require('@thefrosty/wp-utilities-dev/e2e')
-
-const helpers = createHelpers({ chrome: { header: '#header', main: 'main#content' } })
-
-definePageTests([
-  { path: '/', title: /^Example/, bodyClass: 'home' },
-  { path: '/about/', title: /^About/, bodyClass: 'page', heading: /^About$/, crumbs: /Home.*About/ }
-], { helpers })
-defineNotFoundTest({ helpers, searchForm: 'form.search-form' })
-```
-
-Site-specific specs import `test`, `expect` and the helpers the same way.
+See **[e2e/README.md](e2e/README.md)** for the exports, a project layout, running the tests and the Cloudflare bypass.
 
 ## Usage
 

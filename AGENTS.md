@@ -32,8 +32,8 @@ and the README.
   Don't `export-ignore` `actions/`: Actions downloads the repository archive, which leaves out export-ignored paths.
 - `e2e/` - Shared Playwright pieces for live-site browser tests: `config.js` (`createConfig`), `fixtures.js` (analytics
   blocking), `helpers.js` (`createHelpers`, `visit`, `expectStatus`), `suites.js` (`definePageTests` and friends),
-  re-exported by `index.js`. `@playwright/test` is a peer dependency. Don't `export-ignore` `e2e/` or `package.json`:
-  npm installs GitHub dependencies from the repository archive.
+  re-exported by `index.js` and documented in `e2e/README.md`. `@playwright/test` is a peer dependency. Don't
+  `export-ignore` `e2e/` or `package.json`: npm installs GitHub dependencies from the repository archive.
 
 ## Conventions
 
