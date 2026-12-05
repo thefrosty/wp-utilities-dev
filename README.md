@@ -21,10 +21,11 @@ Composer links each script into your `vendor/bin` directory.
 | `phpstan.sh` | Runs `phpstan analyze` on changed PHP files (excluding `tests/`). |
 | `psalm.sh` | Runs `psalm` on changed PHP files (excluding `tests/`). |
 | `eslint.sh` | Lints changed JS files (`.js`, `.jsx`, `.mjs`, `.cjs`) with ESLint or standard (see below). |
+| `stylelint.sh` | Runs the project's Stylelint (`npx --no-install stylelint`) on changed `.css`/`.scss` files. |
 | `install-wp-tests.sh` | Installs WordPress and the WordPress PHPUnit test suite (from wp-cli's scaffold). |
 | `create-all-branches.sh` | In CI, fetches and creates local tracking branches for every remote branch. |
 
-The PHP and JS scripts only lint files changed against the default branch (`develop` unless `--default-branch=…`
+The PHP, JS and CSS scripts only lint files changed against the default branch (`develop` unless `--default-branch=…`
 is passed). Set `CHANGED_FILES` to a space-separated list to lint exactly those files instead, and `PHP_VERSION`
 (default `8.4`) for the PHPCompatibility `testVersion`. Each one calls the tool from `./vendor/bin` first.
 

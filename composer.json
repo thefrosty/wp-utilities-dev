@@ -19,6 +19,7 @@
     "bin/phpcbf.sh",
     "bin/phpcs.sh",
     "bin/phpstan.sh",
-    "bin/psalm.sh"
+    "bin/psalm.sh",
+    "bin/stylelint.sh"
   ]
 }
