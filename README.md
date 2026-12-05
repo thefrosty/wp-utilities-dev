@@ -79,6 +79,19 @@ Inputs: `php-version` and `extensions-cache-key` (required), `token` (required; 
 `extensions` (default `curl, mysql, zip`), `coverage` (default `xdebug`), `tools` (default `composer`) and
 `composer-auth-json`. Moving from `thefrosty/ci-setup@main` only changes the `uses:` line.
 
+## Browser tests (e2e)
+
+`e2e/` holds shared [Playwright](https://playwright.dev) pieces for testing a live WordPress site: a config factory
+(`createConfig`), a `test` that blocks analytics, page checks (`createHelpers().visit()`, `expectStatus()`), and spec
+generators for page renders, the 404 template, analytics and the feed/sitemap. Projects install it from GitHub next to
+their own `@playwright/test`:
+
+```bash
+npm install --save-dev @playwright/test github:thefrosty/wp-utilities-dev
+```
+
+See **[e2e/README.md](e2e/README.md)** for the exports, a project layout, running the tests and the Cloudflare bypass.
+
 ## Usage
 
 `composer.json`:

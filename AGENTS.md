@@ -10,7 +10,8 @@ Composer links each script into the project's `vendor/bin/`. The scripts used to
 directory and moved here so they stay out of production installs.
 
 There's no PHP source and no test suite: the package is the Bash scripts in `bin/`, the composite GitHub Actions in
-`actions/`, `composer.json` and the README.
+`actions/`, the shared Playwright module in `e2e/` (with `package.json`, installed from GitHub by npm), `composer.json`
+and the README.
 
 ## Code Structure
 
@@ -29,6 +30,10 @@ There's no PHP source and no test suite: the package is the Bash scripts in `bin
 - `actions/<name>/action.yml` - Composite GitHub Actions, used as `thefrosty/wp-utilities-dev/actions/<name>@main`.
   `actions/ci-setup` (PHP + Composer setup and the changed-files list) moved here from `thefrosty/ci-setup`.
   Don't `export-ignore` `actions/`: Actions downloads the repository archive, which leaves out export-ignored paths.
+- `e2e/` - Shared Playwright pieces for live-site browser tests: `config.js` (`createConfig`), `fixtures.js` (analytics
+  blocking), `helpers.js` (`createHelpers`, `visit`, `expectStatus`), `suites.js` (`definePageTests` and friends),
+  re-exported by `index.js` and documented in `e2e/README.md`. `@playwright/test` is a peer dependency. Don't
+  `export-ignore` `e2e/` or `package.json`: npm installs GitHub dependencies from the repository archive.
 
 ## Conventions
 
@@ -47,6 +52,7 @@ CI (`.github/workflows/main.yml`) runs on every pull request:
 - `bash -n` on every `bin/*.sh`
 - every `"bin"` entry exists and is executable
 - every `actions/*/action.yml` parses and is a composite action
+- `node --check` on every `e2e/*.js`
 
 Run the same checks locally before opening a pull request:
 
