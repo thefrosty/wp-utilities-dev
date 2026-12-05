@@ -58,6 +58,7 @@ Composite actions for CI, used straight from this repository (no Composer instal
 | Action | What it does |
 |---|---|
 | `thefrosty/wp-utilities-dev/actions/ci-setup@main` | Checks out the repo, sets up PHP (with cached extensions) and Composer, runs `composer update`, and outputs the changed files as `files`. Formerly [`thefrosty/ci-setup`](https://github.com/thefrosty/ci-setup), which is deprecated. |
+| `thefrosty/wp-utilities-dev/actions/playwright@main` | Runs a project's Playwright suite and uploads the report (see [Browser tests action](#browser-tests-action)). |
 
 ```yaml
 - name: Setup
@@ -91,6 +92,44 @@ npm install --save-dev @playwright/test github:thefrosty/wp-utilities-dev
 ```
 
 See **[e2e/README.md](e2e/README.md)** for the exports, a project layout, running the tests and the Cloudflare bypass.
+
+## Browser tests action
+
+`thefrosty/wp-utilities-dev/actions/playwright@main` runs a project's Playwright suite (for example one built on this
+repo's `e2e/` module): it sets up Node, installs the project's dependencies (`npm ci` with a lockfile), installs the
+browsers (cached per Playwright version), runs `playwright test` and uploads the report, even when tests fail. The
+project's workflow keeps its own triggers:
+
+```yaml
+name: Browser tests
+on:
+  workflow_run:
+    workflows: ["Deploy"]
+    types: [completed]
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Site to test"
+        required: false
+
+jobs:
+  playwright:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: thefrosty/wp-utilities-dev/actions/playwright@main
+        with:
+          base-url: ${{ inputs.base_url }}
+          bypass-token: ${{ secrets.E2E_BYPASS_TOKEN }}
+```
+
+Inputs: `working-directory` (default `tests/e2e`), `base-url` (passed as `BASE_URL`; empty uses the config's default),
+`bypass-token` (passed as `E2E_BYPASS_TOKEN`), `node-version` (default `22`), `browsers` (default `chromium`),
+`report-name` (default `playwright-report`) and `retention-days` (default `14`).
 
 ## Usage
 
