@@ -28,7 +28,8 @@ and the README.
 - `bin/install-wp-tests.sh` - Installs WordPress and its PHPUnit test suite (from wp-cli's scaffold).
 - `bin/create-all-branches.sh` - In CI, creates local tracking branches for every remote branch.
 - `actions/<name>/action.yml` - Composite GitHub Actions, used as `thefrosty/wp-utilities-dev/actions/<name>@main`.
-  `actions/ci-setup` (PHP + Composer setup and the changed-files list) moved here from `thefrosty/ci-setup`;
+  `actions/ci-setup` (PHP + Composer setup and the changed-files list) moved here from `thefrosty/ci-setup`. Its
+  changed files come from the PR's file list (`gh api .../pulls/N/files`), falling back to `compare/base...head`;
   `actions/playwright` runs a project's Playwright suite and uploads the report.
   Don't `export-ignore` `actions/`: Actions downloads the repository archive, which leaves out export-ignored paths.
 - `e2e/` - Shared Playwright pieces for live-site browser tests: `config.js` (`createConfig`), `fixtures.js` (analytics
