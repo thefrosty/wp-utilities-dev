@@ -16,6 +16,7 @@ Composer links each script into your `vendor/bin` directory.
 
 | Script | What it does |
 |---|---|
+| `actionlint.sh` | Runs [actionlint](https://github.com/rhysd/actionlint) on changed GitHub Actions workflows (see below). |
 | `create-all-branches.sh` | In CI, fetches and creates local tracking branches for every remote branch. |
 | `eslint.sh` | Lints changed JS files (`.js`, `.jsx`, `.mjs`, `.cjs`) with ESLint or standard (see below). |
 | `install-wp-tests.sh` | Installs WordPress and the WordPress PHPUnit test suite (from wp-cli's scaffold). |
@@ -25,7 +26,7 @@ Composer links each script into your `vendor/bin` directory.
 | `psalm.sh` | Runs `psalm` on changed PHP files (excluding `tests/`). |
 | `stylelint.sh` | Runs the project's Stylelint (`npx --no-install stylelint`) on changed `.css`/`.scss` files. |
 
-The PHP, JS and CSS scripts only lint files changed against the default branch (`develop` unless `--default-branch=…`
+The PHP, JS, CSS and workflow scripts only lint files changed against the default branch (`develop` unless `--default-branch=…`
 is passed). Set `CHANGED_FILES` to a space-separated list to lint exactly those files instead, and `PHP_VERSION`
 (default `8.4`) for the PHPCompatibility `testVersion`. Each one calls the tool from `./vendor/bin` first.
 
@@ -51,6 +52,27 @@ export default neostandard({
 })
 ```
 
+### `actionlint.sh`: GitHub Actions workflows
+
+Lints the changed `.github/workflows/*.yml`/`*.yaml` files with [actionlint](https://github.com/rhysd/actionlint).
+actionlint is a Go binary, so it isn't part of this package. The script uses the first of these it finds:
+
+1. **`ACTIONLINT`**: a path to an actionlint binary.
+2. **`actionlint` on `PATH`** (for example from `brew install actionlint`).
+3. **A pinned release from GitHub.** It downloads `ACTIONLINT_VERSION` (default `1.7.12`) for your OS and
+   architecture (Linux or macOS, amd64 or arm64), checks it against the release's `checksums.txt`, and caches it
+   in `${XDG_CACHE_HOME:-~/.cache}/wp-utilities-dev/actionlint/<version>/`.
+
+Arguments are passed to actionlint, e.g. `bash ./vendor/bin/actionlint.sh -ignore 'SC2086'`. actionlint also runs
+[shellcheck](https://github.com/koalaman/shellcheck) and pyflakes on `run:` scripts when they're on `PATH` (they
+are on GitHub's Ubuntu runners); pass `-shellcheck=` to turn that off.
+
+To lint every workflow rather than the changed ones, set `CHANGED_FILES`:
+
+```bash
+CHANGED_FILES="$(echo .github/workflows/*.yml)" bash ./vendor/bin/actionlint.sh
+```
+
 ## Usage
 
 `composer.json`:
@@ -60,7 +82,8 @@ export default neostandard({
   "phpcs": "bash ./vendor/bin/phpcs.sh --standard=phpcs-ruleset.xml",
   "phpcs:fix": "bash ./vendor/bin/phpcbf.sh --standard=phpcs-ruleset.xml",
   "phpstan": "bash ./vendor/bin/phpstan.sh",
-  "psalm": "bash ./vendor/bin/psalm.sh"
+  "psalm": "bash ./vendor/bin/psalm.sh",
+  "actionlint": "bash ./vendor/bin/actionlint.sh"
 }
 ```
 

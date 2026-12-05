@@ -30,3 +30,7 @@ jobs:
           for f in $(jq -r '.bin[]' composer.json); do
             test -x "$f" || { echo "::error::$f is missing or not executable"; exit 1; }
           done
+
+      - name: actionlint (this repo's workflows, via bin/actionlint.sh)
+        run: |
+          CHANGED_FILES="$(echo .github/workflows/*.yml)" bash bin/actionlint.sh

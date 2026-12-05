@@ -13,6 +13,7 @@
   ],
   "keywords": ["wordpress", "dev", "phpcs", "phpstan", "ci"],
   "bin": [
+    "bin/actionlint.sh",
     "bin/create-all-branches.sh",
     "bin/eslint.sh",
     "bin/install-wp-tests.sh",

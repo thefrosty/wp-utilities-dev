@@ -23,6 +23,9 @@ There's no PHP source and no test suite: the package is the Bash scripts in `bin
   which is how neostandard runs; otherwise `npx standard`.
 - `bin/stylelint.sh` - Lints changed `.css`/`.scss` files with the project's own Stylelint and config
   (`npx --no-install stylelint --allow-empty-input`).
+- `bin/actionlint.sh` - Lints changed `.github/workflows/*.yml|yaml` files with actionlint. Uses `ACTIONLINT`, then
+  `actionlint` on `PATH`, then downloads the pinned `ACTIONLINT_VERSION` release from GitHub (sha256-checked against
+  the release's checksums) into `${XDG_CACHE_HOME:-~/.cache}/wp-utilities-dev/actionlint/<version>/`.
 - `bin/install-wp-tests.sh` - Installs WordPress and its PHPUnit test suite (from wp-cli's scaffold).
 - `bin/create-all-branches.sh` - In CI, creates local tracking branches for every remote branch.
 
@@ -42,6 +45,7 @@ CI (`.github/workflows/main.yml`) runs on every pull request:
 - `composer validate --strict --no-check-lock`
 - `bash -n` on every `bin/*.sh`
 - every `"bin"` entry exists and is executable
+- `bin/actionlint.sh` on this repo's own workflows
 
 Run the same checks locally before opening a pull request:
 
