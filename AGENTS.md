@@ -21,6 +21,8 @@ There's no PHP source and no test suite: the package is the Bash scripts in `bin
 - `bin/eslint.sh` - Lints changed `.js`/`.jsx`/`.mjs`/`.cjs` files. Picks the linter in this order: `JS_LINTER=eslint|standard`;
   ESLint (`npx --no-install eslint --no-warn-ignored`) when the project has an `eslint.config.{js,mjs,cjs,ts,mts,cts}`,
   which is how neostandard runs; otherwise `npx standard`.
+- `bin/stylelint.sh` - Lints changed `.css`/`.scss` files with the project's own Stylelint and config
+  (`npx --no-install stylelint --allow-empty-input`).
 - `bin/install-wp-tests.sh` - Installs WordPress and its PHPUnit test suite (from wp-cli's scaffold).
 - `bin/create-all-branches.sh` - In CI, creates local tracking branches for every remote branch.
 
