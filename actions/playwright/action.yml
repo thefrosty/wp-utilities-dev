@@ -15,7 +15,7 @@ inputs:
     description: 'Token passed as E2E_BYPASS_TOKEN (sent as an x-e2e-token header by createConfig) for a WAF bypass rule'
     required: false
   node-version:
-    default: '22'
+    default: '24'
     description: 'Node.js version'
     required: false
   browsers:

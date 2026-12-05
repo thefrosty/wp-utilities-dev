@@ -128,7 +128,7 @@ jobs:
 ```
 
 Inputs: `working-directory` (default `tests/e2e`), `base-url` (passed as `BASE_URL`; empty uses the config's default),
-`bypass-token` (passed as `E2E_BYPASS_TOKEN`), `node-version` (default `22`), `browsers` (default `chromium`),
+`bypass-token` (passed as `E2E_BYPASS_TOKEN`), `node-version` (default `24`), `browsers` (default `chromium`),
 `report-name` (default `playwright-report`) and `retention-days` (default `14`).
 
 ## Usage
