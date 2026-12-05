@@ -20,13 +20,35 @@ Composer links each script into your `vendor/bin` directory.
 | `phpcbf.sh` | Runs `phpcbf` on the PHP files changed against the default branch. |
 | `phpstan.sh` | Runs `phpstan analyze` on changed PHP files (excluding `tests/`). |
 | `psalm.sh` | Runs `psalm` on changed PHP files (excluding `tests/`). |
-| `eslint.sh` | Runs `npx standard` on changed JS/JSX files. |
+| `eslint.sh` | Lints changed JS files (`.js`, `.jsx`, `.mjs`, `.cjs`) with ESLint or standard (see below). |
 | `install-wp-tests.sh` | Installs WordPress and the WordPress PHPUnit test suite (from wp-cli's scaffold). |
 | `create-all-branches.sh` | In CI, fetches and creates local tracking branches for every remote branch. |
 
 The PHP and JS scripts only lint files changed against the default branch (`develop` unless `--default-branch=…`
 is passed). Set `CHANGED_FILES` to a space-separated list to lint exactly those files instead, and `PHP_VERSION`
 (default `8.4`) for the PHPCompatibility `testVersion`. Each one calls the tool from `./vendor/bin` first.
+
+### `eslint.sh`: ESLint (neostandard) or standard
+
+`eslint.sh` picks the linter for you, first match wins:
+
+1. **`JS_LINTER=eslint` or `JS_LINTER=standard`** forces one.
+2. **An ESLint flat config** (`eslint.config.js`, `.mjs`, `.cjs`, `.ts`, `.mts` or `.cts` in the working directory)
+   runs `npx --no-install eslint --no-warn-ignored <files>`. This is how to use
+   [neostandard](https://github.com/neostandard/neostandard), the successor to standard: it has no CLI of its own and
+   runs through ESLint. Install `eslint` and `neostandard` as devDependencies, since `--no-install` never downloads them.
+3. **Otherwise** it runs `npx standard <files>`, configured by the `"standard"` key in `package.json`. This was the
+   only behaviour before.
+
+```js
+// eslint.config.mjs
+import neostandard from 'neostandard'
+
+export default neostandard({
+  env: ['browser'],
+  ignores: ['assets/vendor/**']
+})
+```
 
 ## Usage
 
