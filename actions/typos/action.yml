@@ -1,0 +1,43 @@
+name: Typos
+description: "Spell-checks the checked-out repository with crate-ci/typos (pinned here, so Dependabot only updates it in this repo)"
+
+# Every input passes straight through to crate-ci/typos; empty means its default. The project's own _typos.toml
+# (or typos.toml / .typos.toml) is picked up as usual.
+inputs:
+  files:
+    default: ''
+    description: 'Files or patterns to check (default: the whole repository)'
+    required: false
+  extend_identifiers:
+    default: ''
+    description: 'Comma separated list of extend identifiers, like someone''s name'
+    required: false
+  extend_words:
+    default: ''
+    description: 'Comma separated list of extend words'
+    required: false
+  isolated:
+    default: 'false'
+    description: 'Ignore implicit configuration files'
+    required: false
+  write_changes:
+    default: 'false'
+    description: 'Write changes to the repository'
+    required: false
+  config:
+    default: ''
+    description: 'Use a custom config file'
+    required: false
+
+runs:
+  using: composite
+  steps:
+    - name: Run typos
+      uses: crate-ci/typos@v1.53.0
+      with:
+        files: ${{ inputs.files }}
+        extend_identifiers: ${{ inputs.extend_identifiers }}
+        extend_words: ${{ inputs.extend_words }}
+        isolated: ${{ inputs.isolated }}
+        write_changes: ${{ inputs.write_changes }}
+        config: ${{ inputs.config }}

@@ -59,6 +59,7 @@ Composite actions for CI, used straight from this repository (no Composer instal
 |---|---|
 | `thefrosty/wp-utilities-dev/actions/ci-setup@main` | Checks out the repo, sets up PHP (with cached extensions) and Composer, runs `composer update`, and outputs the changed files as `files`. Formerly [`thefrosty/ci-setup`](https://github.com/thefrosty/ci-setup), which is deprecated. |
 | `thefrosty/wp-utilities-dev/actions/playwright@main` | Runs a project's Playwright suite and uploads the report (see [Browser tests action](#browser-tests-action)). |
+| `thefrosty/wp-utilities-dev/actions/typos@main` | Spell-checks the repository with [crate-ci/typos](https://github.com/crate-ci/typos), using the project's `_typos.toml`. `crate-ci/typos` is pinned only here, so Dependabot updates it in one place. |
 
 ```yaml
 - name: Setup
@@ -87,6 +88,27 @@ The `files` output lists the files a pull request (or push) changed, space-separ
   (`permissions:` in the workflow).
 - **Fallback:** when that list can't be read (e.g. only `contents: read`), and for pushes, it compares
   `base...head` from the merge base (up to 300 files) and logs a notice saying so.
+
+### Typos
+
+```yaml
+name: Check for typos
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  spelling:
+    name: Spell Check with Typos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: thefrosty/wp-utilities-dev/actions/typos@main
+```
+
+Inputs pass straight through to `crate-ci/typos`: `files`, `extend_identifiers`, `extend_words`, `isolated`,
+`write_changes` and `config`. With none, it checks the whole repository with the project's `_typos.toml` (or
+`typos.toml` / `.typos.toml`). Projects should drop their own `crate-ci/typos` step, so Dependabot only bumps it here.
 
 ## Browser tests (e2e)
 
