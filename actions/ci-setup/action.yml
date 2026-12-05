@@ -74,6 +74,46 @@ runs:
       run: composer update --no-interaction --optimize-autoloader
       shell: bash
 
+    # The files this PR (or push) changed, minus deletions, space-separated in `all`.
+    # 1. Pull requests: the PR's own file list, the same as its "Files changed" tab, so it doesn't matter how far the
+    #    base branch has moved since the branch was cut. Needs `pull-requests: read` on private repositories.
+    # 2. Otherwise (no PR, or that call is refused): compare base...head. Three dots diff from the merge base, so a
+    #    branch that's behind its base still works. Only needs `contents: read`.
     - name: Get Changed Files
       id: files
-      uses: masesgroup/retrieve-changed-files@v4
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPOSITORY: ${{ github.repository }}
+        EVENT_NAME: ${{ github.event_name }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.after || github.sha }}
+      run: |
+        set -euo pipefail
+        NULL_SHA=0000000000000000000000000000000000000000
+        PER_PAGE=100
+        NOT_REMOVED='select(.status != "removed") | .filename'
+        files=''
+        compare=true
+
+        if [ -n "$PR_NUMBER" ]; then
+          if files=$(gh api --paginate "repos/$REPOSITORY/pulls/$PR_NUMBER/files?per_page=$PER_PAGE" --jq ".[] | $NOT_REMOVED" 2>/tmp/ci-setup-files.err); then
+            compare=false
+            echo "Changed files: pull request #$PR_NUMBER's file list."
+          else
+            echo "::notice title=ci-setup::Couldn't list pull request #$PR_NUMBER's files ($(head -c 200 /tmp/ci-setup-files.err | tr '\n' ' ')). Comparing ${BASE_SHA:0:7}...${HEAD_SHA:0:7} instead; grant the workflow 'pull-requests: read' to use the pull request's file list."
+          fi
+        fi
+
+        if [ "$compare" = true ]; then
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "$NULL_SHA" ] && [ -n "$HEAD_SHA" ]; then
+            files=$(gh api "repos/$REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" --jq ".files[]? | $NOT_REMOVED")
+            echo "Changed files: compare ${BASE_SHA:0:7}...${HEAD_SHA:0:7}."
+          else
+            echo "::notice title=ci-setup::No base commit for this $EVENT_NAME event, so there are no changed files."
+          fi
+        fi
+
+        echo "all=$(printf '%s' "$files" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+        echo "$(printf '%s' "$files" | grep -c . || true) changed file(s)."

@@ -76,9 +76,17 @@ Composite actions for CI, used straight from this repository (no Composer instal
     CHANGED_FILES: ${{ steps.ci-setup.outputs.files }}
 ```
 
-Inputs: `php-version` and `extensions-cache-key` (required), `token` (required; a token for Composer's GitHub auth),
-`extensions` (default `curl, mysql, zip`), `coverage` (default `xdebug`), `tools` (default `composer`) and
-`composer-auth-json`. Moving from `thefrosty/ci-setup@main` only changes the `uses:` line.
+Inputs: `php-version` and `extensions-cache-key` (required), `token` (required; used for Composer's GitHub auth and to
+list the changed files), `extensions` (default `curl, mysql, zip`), `coverage` (default `xdebug`), `tools` (default
+`composer`) and `composer-auth-json`. Moving from `thefrosty/ci-setup@main` only changes the `uses:` line.
+
+The `files` output lists the files a pull request (or push) changed, space-separated, leaving out deleted files:
+
+- **Pull requests:** the PR's own file list (its "Files changed" tab, up to 3,000 files), so a branch that's behind its
+  base branch still gets just its own changes. On a private repository the token needs `pull-requests: read`
+  (`permissions:` in the workflow).
+- **Fallback:** when that list can't be read (e.g. only `contents: read`), and for pushes, it compares
+  `base...head` from the merge base (up to 300 files) and logs a notice saying so.
 
 ## Browser tests (e2e)
 
