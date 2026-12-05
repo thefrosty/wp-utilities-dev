@@ -7,7 +7,7 @@ and packages built on it. They used to ship inside wp-utilities' `bin/` director
 ## Installation
 
 ```bash
-composer require --dev thefrosty/wp-utilities-dev
+composer require --dev thefrosty/wp-utilities-dev:dev-main
 ```
 
 Composer links each script into your `vendor/bin` directory.
@@ -16,14 +16,14 @@ Composer links each script into your `vendor/bin` directory.
 
 | Script | What it does |
 |---|---|
-| `phpcs.sh` | Runs `phpcs` on the PHP files changed against the default branch. |
+| `create-all-branches.sh` | In CI, fetches and creates local tracking branches for every remote branch. |
+| `eslint.sh` | Lints changed JS files (`.js`, `.jsx`, `.mjs`, `.cjs`) with ESLint or standard (see below). |
+| `install-wp-tests.sh` | Installs WordPress and the WordPress PHPUnit test suite (from wp-cli's scaffold). |
 | `phpcbf.sh` | Runs `phpcbf` on the PHP files changed against the default branch. |
+| `phpcs.sh` | Runs `phpcs` on the PHP files changed against the default branch. |
 | `phpstan.sh` | Runs `phpstan analyze` on changed PHP files (excluding `tests/`). |
 | `psalm.sh` | Runs `psalm` on changed PHP files (excluding `tests/`). |
-| `eslint.sh` | Lints changed JS files (`.js`, `.jsx`, `.mjs`, `.cjs`) with ESLint or standard (see below). |
 | `stylelint.sh` | Runs the project's Stylelint (`npx --no-install stylelint`) on changed `.css`/`.scss` files. |
-| `install-wp-tests.sh` | Installs WordPress and the WordPress PHPUnit test suite (from wp-cli's scaffold). |
-| `create-all-branches.sh` | In CI, fetches and creates local tracking branches for every remote branch. |
 
 The PHP, JS and CSS scripts only lint files changed against the default branch (`develop` unless `--default-branch=…`
 is passed). Set `CHANGED_FILES` to a space-separated list to lint exactly those files instead, and `PHP_VERSION`
@@ -73,6 +73,6 @@ GitHub Actions (after `composer install`):
 
 ## Migrating from `vendor/thefrosty/wp-utilities/bin`
 
-wp-utilities v4 no longer ships `bin/`. Add this package with `composer require --dev thefrosty/wp-utilities-dev`
+wp-utilities v4 no longer ships `bin/`. Add this package with `composer require --dev thefrosty/wp-utilities-dev:dev-main`
 and replace `./vendor/thefrosty/wp-utilities/bin/<script>.sh` with `./vendor/bin/<script>.sh` in your
 `composer.json`, `package.json` and CI workflows.
