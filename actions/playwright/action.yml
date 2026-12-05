@@ -1,0 +1,96 @@
+name: Playwright browser tests
+description: "Installs and runs a project's Playwright suite (e.g. one built on @thefrosty/wp-utilities-dev/e2e) and uploads the report"
+
+inputs:
+  working-directory:
+    default: 'tests/e2e'
+    description: 'Directory with the Playwright package.json and config'
+    required: false
+  base-url:
+    default: ''
+    description: 'Site under test, passed as BASE_URL (empty: the config''s default)'
+    required: false
+  bypass-token:
+    default: ''
+    description: 'Token passed as E2E_BYPASS_TOKEN (sent as an x-e2e-token header by createConfig) for a WAF bypass rule'
+    required: false
+  node-version:
+    default: '24'
+    description: 'Node.js version'
+    required: false
+  browsers:
+    default: 'chromium'
+    description: 'Space-separated browsers for `playwright install`'
+    required: false
+  report-name:
+    default: 'playwright-report'
+    description: 'Name of the uploaded report artifact'
+    required: false
+  retention-days:
+    default: '14'
+    description: 'How long to keep the report artifact'
+    required: false
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node
+      uses: actions/setup-node@v7
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    # npm ci when there's a lockfile; --ignore-scripts: no package install scripts run in CI.
+    - name: Install dependencies
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        if [ -f package-lock.json ]; then
+          npm ci --ignore-scripts --no-audit --no-fund
+        else
+          npm install --ignore-scripts --no-audit --no-fund
+        fi
+      shell: bash
+
+    - name: Playwright version
+      id: playwright
+      working-directory: ${{ inputs.working-directory }}
+      run: echo "version=$(npx --no-install playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      shell: bash
+
+    # Browsers are cached per Playwright version; the OS packages they need are installed every run.
+    - name: Cache browsers
+      id: browser-cache
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ inputs.browsers }}
+
+    - name: Install browsers
+      if: steps.browser-cache.outputs.cache-hit != 'true'
+      working-directory: ${{ inputs.working-directory }}
+      run: npx --no-install playwright install --with-deps ${{ inputs.browsers }}
+      shell: bash
+
+    - name: Install browser dependencies
+      if: steps.browser-cache.outputs.cache-hit == 'true'
+      working-directory: ${{ inputs.working-directory }}
+      run: npx --no-install playwright install-deps ${{ inputs.browsers }}
+      shell: bash
+
+    - name: Run browser tests
+      working-directory: ${{ inputs.working-directory }}
+      run: npx --no-install playwright test
+      shell: bash
+      env:
+        BASE_URL: ${{ inputs.base-url }}
+        E2E_BYPASS_TOKEN: ${{ inputs.bypass-token }}
+        CI: 'true'
+
+    - name: Upload report
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.report-name }}
+        path: |
+          ${{ inputs.working-directory }}/playwright-report/
+          ${{ inputs.working-directory }}/test-results/
+        retention-days: ${{ inputs.retention-days }}
