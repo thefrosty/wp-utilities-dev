@@ -1,0 +1,21 @@
+{
+  "name": "@thefrosty/wp-utilities-dev",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shared Playwright browser-test pieces (config, analytics blocking, helpers, spec generators) for WordPress sites. Install from GitHub; not published to npm.",
+  "license": "MIT",
+  "repository": "github:thefrosty/wp-utilities-dev",
+  "files": [
+    "e2e/"
+  ],
+  "exports": {
+    "./e2e": "./e2e/index.js",
+    "./e2e/*": "./e2e/*.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "peerDependencies": {
+    "@playwright/test": ">=1.40.0"
+  }
+}

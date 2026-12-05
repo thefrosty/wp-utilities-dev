@@ -32,6 +32,12 @@ jobs:
               && echo "ok: $f" || { echo "::error file=$f::invalid composite action"; exit 1; }
           done
 
+      - name: JavaScript syntax check (e2e)
+        run: |
+          for f in e2e/*.js; do
+            node --check "$f" && echo "ok: $f"
+          done
+
       - name: Every bin entry exists and is executable
         run: |
           for f in $(jq -r '.bin[]' composer.json); do
