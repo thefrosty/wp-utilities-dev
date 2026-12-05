@@ -51,6 +51,34 @@ export default neostandard({
 })
 ```
 
+## GitHub Actions
+
+Composite actions for CI, used straight from this repository (no Composer install needed):
+
+| Action | What it does |
+|---|---|
+| `thefrosty/wp-utilities-dev/actions/ci-setup@main` | Checks out the repo, sets up PHP (with cached extensions) and Composer, runs `composer update`, and outputs the changed files as `files`. Formerly [`thefrosty/ci-setup`](https://github.com/thefrosty/ci-setup), which is deprecated. |
+
+```yaml
+- name: Setup
+  id: ci-setup
+  uses: thefrosty/wp-utilities-dev/actions/ci-setup@main
+  with:
+    extensions-cache-key: run-phpcs-8.4
+    php-version: '8.4'
+    token: ${{ secrets.GITHUB_TOKEN }}
+    tools: 'composer, cs2pr'
+
+- name: Run PHPCS
+  run: composer phpcs
+  env:
+    CHANGED_FILES: ${{ steps.ci-setup.outputs.files }}
+```
+
+Inputs: `php-version` and `extensions-cache-key` (required), `token` (required; a token for Composer's GitHub auth),
+`extensions` (default `curl, mysql, zip`), `coverage` (default `xdebug`), `tools` (default `composer`) and
+`composer-auth-json`. Moving from `thefrosty/ci-setup@main` only changes the `uses:` line.
+
 ## Usage
 
 `composer.json`:
