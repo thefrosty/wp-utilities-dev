@@ -9,7 +9,8 @@ and the plugins, packages and sites built on it. Projects install it as a `requi
 Composer links each script into the project's `vendor/bin/`. The scripts used to live in wp-utilities' `bin/`
 directory and moved here so they stay out of production installs.
 
-There's no PHP source and no test suite: the package is the Bash scripts in `bin/`, `composer.json` and the README.
+There's no PHP source and no test suite: the package is the Bash scripts in `bin/`, the composite GitHub Actions in
+`actions/`, `composer.json` and the README.
 
 ## Code Structure
 
@@ -25,6 +26,9 @@ There's no PHP source and no test suite: the package is the Bash scripts in `bin
   (`npx --no-install stylelint --allow-empty-input`).
 - `bin/install-wp-tests.sh` - Installs WordPress and its PHPUnit test suite (from wp-cli's scaffold).
 - `bin/create-all-branches.sh` - In CI, creates local tracking branches for every remote branch.
+- `actions/<name>/action.yml` - Composite GitHub Actions, used as `thefrosty/wp-utilities-dev/actions/<name>@main`.
+  `actions/ci-setup` (PHP + Composer setup and the changed-files list) moved here from `thefrosty/ci-setup`.
+  Don't `export-ignore` `actions/`: Actions downloads the repository archive, which leaves out export-ignored paths.
 
 ## Conventions
 
@@ -42,6 +46,7 @@ CI (`.github/workflows/main.yml`) runs on every pull request:
 - `composer validate --strict --no-check-lock`
 - `bash -n` on every `bin/*.sh`
 - every `"bin"` entry exists and is executable
+- every `actions/*/action.yml` parses and is a composite action
 
 Run the same checks locally before opening a pull request:
 
