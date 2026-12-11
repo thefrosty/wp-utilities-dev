@@ -164,31 +164,14 @@ Inputs: `working-directory` (default `tests/e2e`), `base-url` (passed as `BASE_U
 
 ## SpinupWP Nginx includes
 
-`thefrosty/wp-utilities-dev/actions/spinupwp-nginx@main` keeps a SpinupWP site's custom Nginx config in the project's
-repository. SpinupWP includes every file in four directories of each site
-([docs](https://spinupwp.com/doc/changing-nginx-settings/)), and the action writes only there:
-
-| Repository | Installed as | Included |
-|---|---|---|
-| `.spinupwp/nginx/before/*.conf` | `/etc/nginx/sites-available/{domain}/before/deploy-*.conf` | before the `server` block |
-| `.spinupwp/nginx/server/*.conf` | `…/server/deploy-*.conf` | inside `server`, before the `location` blocks |
-| `.spinupwp/nginx/location/*.conf` | `…/location/deploy-*.conf` | at the end of the PHP `location` block |
-| `.spinupwp/nginx/after/*.conf` | `…/after/deploy-*.conf` | after the `server` block |
-
-- **Only its own files:** every installed file gets the `prefix` (default `deploy-`), and only files with that prefix are
-  ever replaced or removed. SpinupWP's own files (such as `server/https.conf`) and anything added by hand are left alone.
-  Removing a file from the repository removes it from the server on the next deploy.
-- **Safe reloads:** Nginx is reloaded only when a file changed. The new files are tested with `nginx -t` first; if the
-  test fails, the previous files are put back and the step fails.
-- **Checked before upload:** the step fails if a file is outside those four directories, isn't a `.conf` file, or if
-  the domain isn't a plain domain name.
-
-It connects as a SpinupWP **sudo user** (the site user can't write to `/etc/nginx`): the action uploads the files and a
-small script to a private temp directory over SSH, and runs the script with `sudo`, passing the password on stdin.
+`thefrosty/wp-utilities-dev/actions/spinupwp-nginx@main` deploys a project's `.spinupwp/nginx/{before,server,location,after}/*.conf`
+files to a [SpinupWP](https://spinupwp.com) site's Nginx include directories as a sudo user, then tests the config
+(`nginx -t`) and reloads Nginx, restoring the previous files if the test fails. It only ever touches its own
+(`deploy-`) files.
 
 ```yaml
-      - name: Nginx includes
-        uses: thefrosty/wp-utilities-dev/actions/spinupwp-nginx@main
+      - uses: actions/checkout@v7
+      - uses: thefrosty/wp-utilities-dev/actions/spinupwp-nginx@main
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           user: ${{ secrets.SPINUPWP_SUDO_USER }}
@@ -198,12 +181,8 @@ small script to a private temp directory over SSH, and runs the script with `sud
           domain: example.com
 ```
 
-Inputs: `host`, `user`, `ssh-key` and `domain` (required); `port` (default `22`); `sudo-password` (empty when sudo needs
-none); `known-hosts` (the server's `known_hosts` line(s), e.g. from `ssh-keyscan HOST`; empty trusts `ssh-keyscan` at
-run time); `source` (default `.spinupwp/nginx`); `prefix` (default `deploy-`).
-
-Give the sudo user an SSH key used only for deploys (add its public key to the sudo user in SpinupWP). If the project
-deploys its files with `rsync`, exclude `.spinupwp/` from it.
+See **[actions/spinupwp-nginx/README.md](actions/spinupwp-nginx/README.md)** for setup, workflow and config examples,
+the inputs and troubleshooting.
 
 ## Usage
 
