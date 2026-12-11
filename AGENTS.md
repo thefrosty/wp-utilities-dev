@@ -32,6 +32,9 @@ and the README.
   changed files come from the PR's file list (`gh api .../pulls/N/files`), falling back to `compare/base...head`;
   `actions/playwright` runs a project's Playwright suite and uploads the report; `actions/typos` wraps
   `crate-ci/typos`, pinned only here so Dependabot updates it in one place (this repo's own `typos.yml` uses it).
+  `actions/spinupwp-nginx` installs a project's `.spinupwp/nginx/{before,server,location,after}/*.conf` into a SpinupWP
+  site's Nginx include directories as a sudo user (only files with its `deploy-` prefix), then runs `nginx -t` and
+  reloads, restoring the previous files if the test fails; `apply.sh` is the script it runs on the server with sudo.
   Don't `export-ignore` `actions/`: Actions downloads the repository archive, which leaves out export-ignored paths.
 - `e2e/` - Shared Playwright pieces for live-site browser tests: `config.js` (`createConfig`), `fixtures.js` (analytics
   blocking), `helpers.js` (`createHelpers`, `visit`, `expectStatus`), `suites.js` (`definePageTests` and friends),
@@ -52,7 +55,7 @@ and the README.
 CI (`.github/workflows/main.yml`) runs on every pull request:
 
 - `composer validate --strict --no-check-lock`
-- `bash -n` on every `bin/*.sh`
+- `bash -n` on every `bin/*.sh` and `actions/*/*.sh`
 - every `"bin"` entry exists and is executable
 - every `actions/*/action.yml` parses and is a composite action
 - `node --check` on every `e2e/*.js`

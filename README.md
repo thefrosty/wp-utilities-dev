@@ -60,6 +60,7 @@ Composite actions for CI, used straight from this repository (no Composer instal
 | `thefrosty/wp-utilities-dev/actions/ci-setup@main` | Checks out the repo, sets up PHP (with cached extensions) and Composer, runs `composer update`, and outputs the changed files as `files`. Formerly [`thefrosty/ci-setup`](https://github.com/thefrosty/ci-setup), which is deprecated. |
 | `thefrosty/wp-utilities-dev/actions/playwright@main` | Runs a project's Playwright suite and uploads the report (see [Browser tests action](#browser-tests-action)). |
 | `thefrosty/wp-utilities-dev/actions/typos@main` | Spell-checks the repository with [crate-ci/typos](https://github.com/crate-ci/typos), using the project's `_typos.toml`. `crate-ci/typos` is pinned only here, so Dependabot updates it in one place. |
+| `thefrosty/wp-utilities-dev/actions/spinupwp-nginx@main` | Deploys a repository's Nginx include files to a [SpinupWP](https://spinupwp.com) site, then tests and reloads Nginx (see [SpinupWP Nginx includes](#spinupwp-nginx-includes)). |
 
 ```yaml
 - name: Setup
@@ -160,6 +161,49 @@ jobs:
 Inputs: `working-directory` (default `tests/e2e`), `base-url` (passed as `BASE_URL`; empty uses the config's default),
 `bypass-token` (passed as `E2E_BYPASS_TOKEN`), `node-version` (default `24`), `browsers` (default `chromium`),
 `report-name` (default `playwright-report`) and `retention-days` (default `14`).
+
+## SpinupWP Nginx includes
+
+`thefrosty/wp-utilities-dev/actions/spinupwp-nginx@main` keeps a SpinupWP site's custom Nginx config in the project's
+repository. SpinupWP includes every file in four directories of each site
+([docs](https://spinupwp.com/doc/changing-nginx-settings/)), and the action writes only there:
+
+| Repository | Installed as | Included |
+|---|---|---|
+| `.spinupwp/nginx/before/*.conf` | `/etc/nginx/sites-available/{domain}/before/deploy-*.conf` | before the `server` block |
+| `.spinupwp/nginx/server/*.conf` | `…/server/deploy-*.conf` | inside `server`, before the `location` blocks |
+| `.spinupwp/nginx/location/*.conf` | `…/location/deploy-*.conf` | at the end of the PHP `location` block |
+| `.spinupwp/nginx/after/*.conf` | `…/after/deploy-*.conf` | after the `server` block |
+
+- **Only its own files:** every installed file gets the `prefix` (default `deploy-`), and only files with that prefix are
+  ever replaced or removed. SpinupWP's own files (such as `server/https.conf`) and anything added by hand are left alone.
+  Removing a file from the repository removes it from the server on the next deploy.
+- **Safe reloads:** Nginx is reloaded only when a file changed. The new files are tested with `nginx -t` first; if the
+  test fails, the previous files are put back and the step fails.
+- **Checked before upload:** the step fails if a file is outside those four directories, isn't a `.conf` file, or if
+  the domain isn't a plain domain name.
+
+It connects as a SpinupWP **sudo user** (the site user can't write to `/etc/nginx`): the action uploads the files and a
+small script to a private temp directory over SSH, and runs the script with `sudo`, passing the password on stdin.
+
+```yaml
+      - name: Nginx includes
+        uses: thefrosty/wp-utilities-dev/actions/spinupwp-nginx@main
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          user: ${{ secrets.SPINUPWP_SUDO_USER }}
+          ssh-key: ${{ secrets.SPINUPWP_SUDO_SSH_KEY }}
+          sudo-password: ${{ secrets.SPINUPWP_SUDO_PASSWORD }}
+          known-hosts: ${{ secrets.SPINUPWP_KNOWN_HOSTS }}
+          domain: example.com
+```
+
+Inputs: `host`, `user`, `ssh-key` and `domain` (required); `port` (default `22`); `sudo-password` (empty when sudo needs
+none); `known-hosts` (the server's `known_hosts` line(s), e.g. from `ssh-keyscan HOST`; empty trusts `ssh-keyscan` at
+run time); `source` (default `.spinupwp/nginx`); `prefix` (default `deploy-`).
+
+Give the sudo user an SSH key used only for deploys (add its public key to the sudo user in SpinupWP). If the project
+deploys its files with `rsync`, exclude `.spinupwp/` from it.
 
 ## Usage
 
