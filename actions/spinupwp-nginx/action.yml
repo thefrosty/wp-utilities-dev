@@ -1,0 +1,112 @@
+name: SpinupWP Nginx includes
+description: "Deploys a repository's Nginx include files to a SpinupWP site's before/, server/, location/ and after/ directories, then tests and reloads Nginx"
+
+inputs:
+  host:
+    description: 'Server hostname or IP'
+    required: true
+  port:
+    default: '22'
+    description: 'SSH port'
+    required: false
+  user:
+    description: 'A SpinupWP sudo user (not the site user)'
+    required: true
+  ssh-key:
+    description: 'Private SSH key for the sudo user'
+    required: true
+  sudo-password:
+    default: ''
+    description: 'The sudo user''s password (empty when sudo needs none)'
+    required: false
+  known-hosts:
+    default: ''
+    description: 'The server''s known_hosts line(s). Empty: the host key is fetched with ssh-keyscan (trust on first use)'
+    required: false
+  domain:
+    description: 'The SpinupWP site domain, i.e. the /etc/nginx/sites-available/{domain} directory'
+    required: true
+  source:
+    default: '.spinupwp/nginx'
+    description: 'Directory in the repository with before/, server/, location/ and after/ subdirectories of *.conf files'
+    required: false
+  prefix:
+    default: 'deploy-'
+    description: 'Prefix added to each installed file. Only files with this prefix are ever replaced or removed on the server'
+    required: false
+
+runs:
+  using: composite
+  steps:
+    - name: Check and stage the include files
+      id: stage
+      shell: bash
+      env:
+        SOURCE: ${{ inputs.source }}
+        DOMAIN: ${{ inputs.domain }}
+        PREFIX: ${{ inputs.prefix }}
+      run: |
+        set -euo pipefail
+        fail() { echo "::error::$1"; exit 1; }
+
+        [[ "$DOMAIN" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$ ]] || fail "domain '${DOMAIN}' isn't a plain domain name."
+        [[ "$PREFIX" =~ ^[A-Za-z0-9_-]+$ ]] || fail "prefix '${PREFIX}' may only use letters, digits, - and _."
+        [ -d "$SOURCE" ] || fail "${SOURCE} not found in the repository."
+
+        stage=$(mktemp -d)
+        mkdir "${stage}/conf"
+        count=0
+        while IFS= read -r -d '' file; do
+          rel=${file#"${SOURCE%/}"/}
+          dir=${rel%%/*}
+          name=${rel#*/}
+          case "$dir" in
+            before|server|location|after) ;;
+            *) fail "${SOURCE}/${rel}: files must be in before/, server/, location/ or after/." ;;
+          esac
+          [[ "$name" =~ ^[A-Za-z0-9._-]+\.conf$ ]] || fail "${SOURCE}/${rel}: must be a .conf file directly in ${dir}/."
+          mkdir -p "${stage}/conf/${dir}"
+          cp "$file" "${stage}/conf/${dir}/${name}"
+          echo "  ${dir}/${PREFIX}${name}"
+          count=$((count + 1))
+        done < <(find "$SOURCE" -type f -print0 | sort -z)
+        echo "${count} include file(s) for ${DOMAIN}."
+
+        cp "${GITHUB_ACTION_PATH}/apply.sh" "${stage}/apply.sh"
+        echo "dir=${stage}" >> "$GITHUB_OUTPUT"
+
+    - name: Install, test and reload Nginx
+      shell: bash
+      env:
+        STAGE: ${{ steps.stage.outputs.dir }}
+        SSH_HOST: ${{ inputs.host }}
+        SSH_PORT: ${{ inputs.port }}
+        SSH_USER: ${{ inputs.user }}
+        SSH_KEY: ${{ inputs.ssh-key }}
+        SUDO_PASSWORD: ${{ inputs.sudo-password }}
+        KNOWN_HOSTS: ${{ inputs.known-hosts }}
+        DOMAIN: ${{ inputs.domain }}
+        PREFIX: ${{ inputs.prefix }}
+      run: |
+        set -euo pipefail
+        ssh_dir=$(mktemp -d)
+        trap 'rm -rf "$ssh_dir" "$STAGE"' EXIT
+        printf '%s\n' "$SSH_KEY" > "${ssh_dir}/key"
+        chmod 600 "${ssh_dir}/key"
+        if [ -n "$KNOWN_HOSTS" ]; then
+          printf '%s\n' "$KNOWN_HOSTS" > "${ssh_dir}/known_hosts"
+        else
+          echo "::notice::No known-hosts input: trusting the host key from ssh-keyscan."
+          ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" > "${ssh_dir}/known_hosts" 2>/dev/null
+        fi
+        ssh_opts=(-i "${ssh_dir}/key" -p "$SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes
+          -o UserKnownHostsFile="${ssh_dir}/known_hosts")
+        remote="/tmp/spinupwp-nginx-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+        # Upload the files and apply.sh to a private temp directory.
+        tar -C "$STAGE" -czf - . | ssh "${ssh_opts[@]}" "${SSH_USER}@${SSH_HOST}" \
+          "rm -rf '${remote}' && mkdir -m 700 '${remote}' && tar -xzf - -C '${remote}'"
+
+        # Run apply.sh as root. The sudo password goes in on stdin, never on a command line.
+        printf '%s\n' "$SUDO_PASSWORD" | ssh "${ssh_opts[@]}" "${SSH_USER}@${SSH_HOST}" \
+          "sudo -S -p '' bash '${remote}/apply.sh' '${DOMAIN}' '${PREFIX}' '${remote}/conf'; status=\$?; rm -rf '${remote}'; exit \$status"

@@ -60,6 +60,7 @@ Composite actions for CI, used straight from this repository (no Composer instal
 | `thefrosty/wp-utilities-dev/actions/ci-setup@main` | Checks out the repo, sets up PHP (with cached extensions) and Composer, runs `composer update`, and outputs the changed files as `files`. Formerly [`thefrosty/ci-setup`](https://github.com/thefrosty/ci-setup), which is deprecated. |
 | `thefrosty/wp-utilities-dev/actions/playwright@main` | Runs a project's Playwright suite and uploads the report (see [Browser tests action](#browser-tests-action)). |
 | `thefrosty/wp-utilities-dev/actions/typos@main` | Spell-checks the repository with [crate-ci/typos](https://github.com/crate-ci/typos), using the project's `_typos.toml`. `crate-ci/typos` is pinned only here, so Dependabot updates it in one place. |
+| `thefrosty/wp-utilities-dev/actions/spinupwp-nginx@main` | Deploys a repository's Nginx include files to a [SpinupWP](https://spinupwp.com) site, then tests and reloads Nginx (see [SpinupWP Nginx includes](#spinupwp-nginx-includes)). |
 
 ```yaml
 - name: Setup
@@ -160,6 +161,28 @@ jobs:
 Inputs: `working-directory` (default `tests/e2e`), `base-url` (passed as `BASE_URL`; empty uses the config's default),
 `bypass-token` (passed as `E2E_BYPASS_TOKEN`), `node-version` (default `24`), `browsers` (default `chromium`),
 `report-name` (default `playwright-report`) and `retention-days` (default `14`).
+
+## SpinupWP Nginx includes
+
+`thefrosty/wp-utilities-dev/actions/spinupwp-nginx@main` deploys a project's `.spinupwp/nginx/{before,server,location,after}/*.conf`
+files to a [SpinupWP](https://spinupwp.com) site's Nginx include directories as a sudo user, then tests the config
+(`nginx -t`) and reloads Nginx, restoring the previous files if the test fails. It only ever touches its own
+(`deploy-`) files.
+
+```yaml
+      - uses: actions/checkout@v7
+      - uses: thefrosty/wp-utilities-dev/actions/spinupwp-nginx@main
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          user: ${{ secrets.SPINUPWP_SUDO_USER }}
+          ssh-key: ${{ secrets.SPINUPWP_SUDO_SSH_KEY }}
+          sudo-password: ${{ secrets.SPINUPWP_SUDO_PASSWORD }}
+          known-hosts: ${{ secrets.SPINUPWP_KNOWN_HOSTS }}
+          domain: example.com
+```
+
+See **[actions/spinupwp-nginx/README.md](actions/spinupwp-nginx/README.md)** for setup, workflow and config examples,
+the inputs and troubleshooting.
 
 ## Usage
 
