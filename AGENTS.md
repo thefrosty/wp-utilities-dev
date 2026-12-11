@@ -64,7 +64,7 @@ Run the same checks locally before opening a pull request:
 
 ```
 composer validate --strict --no-check-lock
-for f in bin/*.sh; do bash -n "$f"; done
+for f in bin/*.sh actions/*/*.sh; do bash -n "$f"; done
 ```
 
 To try a lint script in a project, run it from the project's root with a stub or real tool on `PATH` and
