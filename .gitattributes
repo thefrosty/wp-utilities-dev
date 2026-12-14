@@ -2,3 +2,5 @@
 .gitattributes export-ignore
 /AGENTS.md export-ignore
 /CLAUDE.md export-ignore
+/tests export-ignore
+/.gitignore export-ignore

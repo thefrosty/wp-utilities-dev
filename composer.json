@@ -1,7 +1,7 @@
 {
   "name": "thefrosty/wp-utilities-dev",
-  "description": "Shared development scripts (PHPCS, PHPCBF, PHPStan, Psalm, ESLint, WordPress test suite installer) for thefrosty/wp-utilities and the packages built on it.",
-  "type": "library",
+  "description": "Shared development scripts (PHPCS, PHPCBF, PHPStan, Psalm, ESLint, WordPress test suite installer), GitHub Actions and the TheFrosty PHPCS coding standard for thefrosty/wp-utilities and the packages built on it.",
+  "type": "phpcodesniffer-standard",
   "license": "MIT",
   "authors": [
     {
@@ -11,7 +11,21 @@
       "role": "Developer"
     }
   ],
-  "keywords": ["wordpress", "dev", "phpcs", "phpstan", "ci"],
+  "keywords": [
+    "wordpress",
+    "dev",
+    "phpcs",
+    "phpcodesniffer-standard",
+    "phpstan",
+    "ci"
+  ],
+  "require": {
+    "dealerdirect/phpcodesniffer-composer-installer": "^1.0",
+    "phpcompatibility/php-compatibility": "^9.3",
+    "slevomat/coding-standard": "^8.18",
+    "squizlabs/php_codesniffer": "^3.9 || ^4.0",
+    "wp-coding-standards/wpcs": "^3.1"
+  },
   "bin": [
     "bin/create-all-branches.sh",
     "bin/eslint.sh",
@@ -21,5 +35,10 @@
     "bin/phpstan.sh",
     "bin/psalm.sh",
     "bin/stylelint.sh"
-  ]
+  ],
+  "config": {
+    "allow-plugins": {
+      "dealerdirect/phpcodesniffer-composer-installer": true
+    }
+  }
 }

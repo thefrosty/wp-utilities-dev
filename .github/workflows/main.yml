@@ -43,3 +43,32 @@ jobs:
           for f in $(jq -r '.bin[]' composer.json); do
             test -x "$f" || { echo "::error::$f is missing or not executable"; exit 1; }
           done
+
+  phpcs-standard:
+    name: PHPCS standard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # The runner's preinstalled PHP and Composer are enough to load the standard.
+      - name: Install the standard's dependencies
+        run: composer install --no-interaction --no-progress
+
+      - name: TheFrosty is registered with PHPCS
+        run: |
+          vendor/bin/phpcs -i
+          vendor/bin/phpcs -i | grep -q 'TheFrosty' || { echo "::error::TheFrosty is not in installed_paths"; exit 1; }
+
+      - name: Passing fixture has no errors
+        run: vendor/bin/phpcs --standard=TheFrosty --runtime-set testVersion 8.4- -s tests/phpcs/Pass.php
+
+      - name: Failing fixture is caught
+        run: |
+          if vendor/bin/phpcs --standard=TheFrosty --runtime-set testVersion 8.4- -s tests/phpcs/Fail.php; then
+            echo "::error file=tests/phpcs/Fail.php::expected PHPCS errors, found none"
+            exit 1
+          fi
+          vendor/bin/phpcs --standard=TheFrosty --runtime-set testVersion 8.4- --report=json tests/phpcs/Fail.php > fail.json || true
+          grep -q 'SlevomatCodingStandard.Classes.ClassStructure.IncorrectGroupOrder' fail.json \
+            || { echo "::error::ClassStructure did not report Fail.php"; exit 1; }
