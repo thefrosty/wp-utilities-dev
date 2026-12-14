@@ -6,7 +6,7 @@ namespace TheFrosty\Fixture;
 
 /**
  * Class Fail
- * Breaks the TheFrosty standard on purpose; CI expects these errors.
+ * Breaks the TheFrostyCodingStandard standard on purpose; CI expects these errors.
  */
 class Fail
 {

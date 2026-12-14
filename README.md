@@ -1,6 +1,6 @@
 # wp-utilities-dev
 
-Shared development scripts, GitHub Actions and the `TheFrosty` PHPCS coding standard for [thefrosty/wp-utilities](https://github.com/thefrosty/wp-utilities) and the plugins
+Shared development scripts, GitHub Actions and the `TheFrostyCodingStandard` PHPCS coding standard for [thefrosty/wp-utilities](https://github.com/thefrosty/wp-utilities) and the plugins
 and packages built on it. They used to ship inside wp-utilities' `bin/` directory; they live here so they can be a
 `require-dev` dependency and stay out of production installs.
 
@@ -186,7 +186,7 @@ the inputs and troubleshooting.
 
 ## PHPCS coding standard
 
-The package is a `phpcodesniffer-standard`: it ships the **`TheFrosty`** standard (`TheFrosty/ruleset.xml`) and
+The package is a `phpcodesniffer-standard`: it ships the **`TheFrostyCodingStandard`** standard (`TheFrostyCodingStandard/ruleset.xml`) and
 requires the sniffs it uses (WordPress Coding Standards, Slevomat, PHPCompatibility). The
 [Composer installer plugin](https://github.com/PHPCSStandards/composer-installer) registers it with PHPCS on
 `composer install`, so allow the plugin in your `composer.json`:
@@ -229,7 +229,7 @@ versions and the text domain.
     <config name="minimum_supported_wp_version" value="6.8"/>
     <config name="testVersion" value="8.4-"/>
 
-    <rule ref="TheFrosty"/>
+    <rule ref="TheFrostyCodingStandard"/>
 
     <rule ref="WordPress.WP.I18n">
         <properties>
@@ -241,7 +241,7 @@ versions and the text domain.
 </ruleset>
 ```
 
-Add or exclude rules after `<rule ref="TheFrosty"/>` as usual, e.g. `<rule ref="TheFrosty"><exclude name="…"/></rule>`.
+Add or exclude rules after `<rule ref="TheFrostyCodingStandard"/>` as usual, e.g. `<rule ref="TheFrostyCodingStandard"><exclude name="…"/></rule>`.
 Check that PHPCS sees it with `vendor/bin/phpcs -i`.
 
 ## Usage

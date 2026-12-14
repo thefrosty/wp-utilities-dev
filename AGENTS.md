@@ -9,8 +9,8 @@ and the plugins, packages and sites built on it. Projects install it as a `requi
 Composer links each script into the project's `vendor/bin/`. The scripts used to live in wp-utilities' `bin/`
 directory and moved here so they stay out of production installs.
 
-There's no PHP library code and no PHPUnit suite: the package is the Bash scripts in `bin/`, the `TheFrosty` PHPCS standard in
-`TheFrosty/` (the package's Composer type is `phpcodesniffer-standard`), the composite GitHub Actions in
+There's no PHP library code and no PHPUnit suite: the package is the Bash scripts in `bin/`, the `TheFrostyCodingStandard` PHPCS standard in
+`TheFrostyCodingStandard/` (the package's Composer type is `phpcodesniffer-standard`), the composite GitHub Actions in
 `actions/`, the shared Playwright module in `e2e/` (with `package.json`, installed from GitHub by npm), `composer.json`
 and the README.
 
@@ -37,8 +37,8 @@ and the README.
   site's Nginx include directories as a sudo user (only files with its `deploy-` prefix), then runs `nginx -t` and
   reloads, restoring the previous files if the test fails; `apply.sh` is the script it runs on the server with sudo.
   Don't `export-ignore` `actions/`: Actions downloads the repository archive, which leaves out export-ignored paths.
-- `TheFrosty/ruleset.xml` - The shared PHPCS standard (WordPress-Docs, WordPress i18n, PSR-12, Slevomat incl.
-  `ClassStructure` ordering public → protected → private, static first, PHPCompatibility). Projects use `<rule ref="TheFrosty"/>` and keep their files, args, `testVersion`,
+- `TheFrostyCodingStandard/ruleset.xml` - The shared PHPCS standard (WordPress-Docs, WordPress i18n, PSR-12, Slevomat incl.
+  `ClassStructure` ordering public → protected → private, static first, PHPCompatibility). Projects use `<rule ref="TheFrostyCodingStandard"/>` and keep their files, args, `testVersion`,
   `minimum_supported_wp_version` and `text_domain` in their own ruleset. The sniff packages it needs are in `require`,
   and dealerdirect's installer registers it. `tests/phpcs/Pass.php` must pass and `tests/phpcs/Fail.php` must fail it
   (CI checks both); `tests/` is export-ignored.
@@ -53,7 +53,7 @@ and the README.
 - Scripts start with `#!/usr/bin/env bash`, `set -e`, and source `functions.sh` via `"$(dirname "$0")/functions.sh"`.
 - The lint scripts only check files changed against the default branch (`develop` unless `--default-branch=…`), and
   exit 0 with a message when there's nothing to check.
-- Changing `TheFrosty/ruleset.xml` changes the standard for every project using it: tightening a rule can fail their
+- Changing `TheFrostyCodingStandard/ruleset.xml` changes the standard for every project using it: tightening a rule can fail their
   CI, so call that out in the pull request.
 - Behaviour changes must stay backward compatible for projects already using the scripts (add opt-in detection or
   environment variables rather than changing defaults), and must be documented in the README's scripts table.
@@ -67,7 +67,7 @@ CI (`.github/workflows/main.yml`) runs on every pull request:
 - every `"bin"` entry exists and is executable
 - every `actions/*/action.yml` parses and is a composite action
 - `node --check` on every `e2e/*.js`
-- `composer install`, then `TheFrosty` is listed by `phpcs -i`, `tests/phpcs/Pass.php` passes and `tests/phpcs/Fail.php`
+- `composer install`, then `TheFrostyCodingStandard` is listed by `phpcs -i`, `tests/phpcs/Pass.php` passes and `tests/phpcs/Fail.php`
   fails with a `ClassStructure` error
 
 Run the same checks locally before opening a pull request:

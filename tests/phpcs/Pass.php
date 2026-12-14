@@ -8,7 +8,7 @@ use function sprintf;
 
 /**
  * Class Pass
- * Follows the TheFrosty standard; CI expects no errors.
+ * Follows the TheFrostyCodingStandard standard; CI expects no errors.
  */
 class Pass
 {

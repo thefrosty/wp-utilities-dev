@@ -1,6 +1,6 @@
 {
   "name": "thefrosty/wp-utilities-dev",
-  "description": "Shared development scripts (PHPCS, PHPCBF, PHPStan, Psalm, ESLint, WordPress test suite installer), GitHub Actions and the TheFrosty PHPCS coding standard for thefrosty/wp-utilities and the packages built on it.",
+  "description": "Shared development scripts (PHPCS, PHPCBF, PHPStan, Psalm, ESLint, WordPress test suite installer), GitHub Actions and the TheFrostyCodingStandard PHPCS standard for thefrosty/wp-utilities and the packages built on it.",
   "type": "phpcodesniffer-standard",
   "license": "MIT",
   "authors": [
