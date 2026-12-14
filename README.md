@@ -204,8 +204,10 @@ The standard covers:
 - WordPress-Docs (with the doc comment checks that don't fit typed PHP turned off) and WordPress i18n
 - PSR-12, without `OpeningBraceSpace`, the file header order and spacing checks, `OpenTag.NotAlone` and two trait `use` checks
 - array indentation and trailing commas
-- selected Slevomat rules, including class member order (`ClassStructure`): uses, enum cases, constants, properties,
-  constructor, static constructors, destructor, methods, `__invoke()`, then magic methods
+- selected Slevomat rules, including class member order (`ClassStructure`): uses, enum cases, constants, static
+  properties, properties, constructor, static constructors, destructor, static methods and methods, `__invoke()`, then
+  magic methods. Within constants, properties and methods the order is public, protected, then private, with static
+  members first in each; `phpcbf` can reorder them
 - PHPCompatibility
 - excludes `vendor/`, `node_modules/`, `bower-components/`, `wordpress/` and `.js`/`.css` files
 

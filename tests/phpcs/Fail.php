@@ -11,11 +11,20 @@ namespace TheFrosty\Fixture;
 class Fail
 {
 
-    public function greet(): string
+    private string $name = 'World';
+
+    public string $greeting = 'Hello';
+
+    private function name(): string
     {
-        return self::GREETING;
+        return $this->name;
     }
 
-    // ClassStructure: constants belong above methods.
+    public function greet(): string
+    {
+        return self::GREETING . $this->greeting . $this->name();
+    }
+
+    // ClassStructure: constants belong above properties and methods.
     public const string GREETING = 'Hello';
 }

@@ -38,7 +38,7 @@ and the README.
   reloads, restoring the previous files if the test fails; `apply.sh` is the script it runs on the server with sudo.
   Don't `export-ignore` `actions/`: Actions downloads the repository archive, which leaves out export-ignored paths.
 - `TheFrosty/ruleset.xml` - The shared PHPCS standard (WordPress-Docs, WordPress i18n, PSR-12, Slevomat incl.
-  `ClassStructure`, PHPCompatibility). Projects use `<rule ref="TheFrosty"/>` and keep their files, args, `testVersion`,
+  `ClassStructure` ordering public → protected → private, static first, PHPCompatibility). Projects use `<rule ref="TheFrosty"/>` and keep their files, args, `testVersion`,
   `minimum_supported_wp_version` and `text_domain` in their own ruleset. The sniff packages it needs are in `require`,
   and dealerdirect's installer registers it. `tests/phpcs/Pass.php` must pass and `tests/phpcs/Fail.php` must fail it
   (CI checks both); `tests/` is export-ignored.
