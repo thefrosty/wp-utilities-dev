@@ -1,6 +1,6 @@
 # wp-utilities-dev
 
-Shared development scripts, GitHub Actions and the `TheFrostyCodingStandard` PHPCS coding standard for [thefrosty/wp-utilities](https://github.com/thefrosty/wp-utilities) and the plugins
+Shared development scripts and GitHub Actions for [thefrosty/wp-utilities](https://github.com/thefrosty/wp-utilities) and the plugins
 and packages built on it. They used to ship inside wp-utilities' `bin/` directory; they live here so they can be a
 `require-dev` dependency and stay out of production installs.
 
@@ -186,63 +186,14 @@ the inputs and troubleshooting.
 
 ## PHPCS coding standard
 
-The package is a `phpcodesniffer-standard`: it ships the **`TheFrostyCodingStandard`** standard (`TheFrostyCodingStandard/ruleset.xml`) and
-requires the sniffs it uses (WordPress Coding Standards, Slevomat, PHPCompatibility). The
-[Composer installer plugin](https://github.com/PHPCSStandards/composer-installer) registers it with PHPCS on
-`composer install`, so allow the plugin in your `composer.json`:
+`TheFrostyCodingStandard` moved to its own package,
+[thefrosty/coding-standard](https://github.com/thefrosty/coding-standard):
 
-```json
-"config": {
-  "allow-plugins": {
-    "dealerdirect/phpcodesniffer-composer-installer": true
-  }
-}
+```bash
+composer require --dev thefrosty/coding-standard:dev-main
 ```
 
-The standard covers:
-
-- WordPress-Docs (with the doc comment checks that don't fit typed PHP turned off) and WordPress i18n
-- PSR-12, without `OpeningBraceSpace`, the file header order and spacing checks, `OpenTag.NotAlone` and two trait `use` checks
-- array indentation and trailing commas
-- selected Slevomat rules, including class member order (`ClassStructure`): uses, enum cases, constants, static
-  properties, properties, constructor, static constructors, destructor, static methods and methods, `__invoke()`, then
-  magic methods. Within constants, properties and methods the order is public, protected, then private, with static
-  members first in each; `phpcbf` can reorder them
-- PHPCompatibility
-- excludes `vendor/`, `node_modules/`, `bower-components/`, `wordpress/` and `.js`/`.css` files
-
-Your project's ruleset keeps what is specific to it: the files to check, command-line arguments, the PHP and WordPress
-versions and the text domain.
-
-```xml
-<?xml version="1.0"?>
-<ruleset name="My-Plugin">
-    <file>src</file>
-    <exclude-pattern>*/tests/*</exclude-pattern>
-
-    <arg value="sp"/>
-    <arg name="basepath" value="."/>
-    <arg name="colors"/>
-    <arg name="extensions" value="php"/>
-
-    <config name="ignore_warnings_on_exit" value="1"/>
-    <config name="minimum_supported_wp_version" value="6.8"/>
-    <config name="testVersion" value="8.4-"/>
-
-    <rule ref="TheFrostyCodingStandard"/>
-
-    <rule ref="WordPress.WP.I18n">
-        <properties>
-            <property name="text_domain" type="array">
-                <element value="my-plugin"/>
-            </property>
-        </properties>
-    </rule>
-</ruleset>
-```
-
-Add or exclude rules after `<rule ref="TheFrostyCodingStandard"/>` as usual, e.g. `<rule ref="TheFrostyCodingStandard"><exclude name="…"/></rule>`.
-Check that PHPCS sees it with `vendor/bin/phpcs -i`.
+Your project's `phpcs-ruleset.xml` keeps `<rule ref="TheFrostyCodingStandard"/>` unchanged.
 
 ## Usage
 
