@@ -35,6 +35,9 @@ and the README.
   `actions/spinupwp-nginx` installs a project's `.spinupwp/nginx/{before,server,location,after}/*.conf` into a SpinupWP
   site's Nginx include directories as a sudo user (only files with its `deploy-` prefix), then runs `nginx -t` and
   reloads, restoring the previous files if the test fails; `apply.sh` is the script it runs on the server with sudo.
+  `actions/deploy` syncs a project to a server with `rsync --delete-after` (the caller's `filter` rules first, then
+  `.git/`, `.github/`, `.claude/`, `node_modules/` and, with `composer: true`, `/vendor/`), then runs `composer install`
+  and any `post-deploy` commands over SSH. CI's `deploy` job runs it against an SSH server on localhost.
   Don't `export-ignore` `actions/`: Actions downloads the repository archive, which leaves out export-ignored paths.
 - The shared PHPCS standard, `TheFrostyCodingStandard`, lives in
   [thefrosty/coding-standard](https://github.com/thefrosty/coding-standard), not here.

@@ -1,0 +1,148 @@
+name: Deploy over SSH
+description: "Syncs the repository to a server with rsync --delete, then runs composer install there, so files removed from the project (vendor packages included) are removed from the server too"
+
+inputs:
+  host:
+    description: 'Server hostname or IP'
+    required: true
+  port:
+    default: '22'
+    description: 'SSH port'
+    required: false
+  user:
+    description: 'The SSH user that owns the site''s files'
+    required: true
+  ssh-key:
+    description: 'Private SSH key for the user'
+    required: true
+  known-hosts:
+    default: ''
+    description: 'The server''s known_hosts line(s). Empty: the host key is fetched with ssh-keyscan (trust on first use)'
+    required: false
+  path:
+    description: 'The project''s absolute directory on the server'
+    required: true
+  source:
+    default: '.'
+    description: 'The directory to deploy, relative to the workspace'
+    required: false
+  filter:
+    default: ''
+    description: >-
+      Extra rsync filter rules, one per line, such as "- /.env" or "+ /public/app/plugins/my-plugin/". A path
+      excluded with "-" is neither sent nor deleted on the server, so exclude everything the server keeps for
+      itself: .env, uploads, caches, logs, and directories Composer installs
+    required: false
+  composer:
+    default: 'true'
+    description: >-
+      "true" sends composer.json and composer.lock, leaves /vendor/ out of the sync, and runs composer install on
+      the server after it. "false" syncs the workspace as it is, vendor included
+    required: false
+  composer-command:
+    default: 'composer install --no-dev --no-interaction --no-progress --optimize-autoloader --prefer-dist'
+    description: 'The Composer command run in the project''s directory on the server'
+    required: false
+  post-deploy:
+    default: ''
+    description: 'Shell commands run in the project''s directory on the server after Composer, such as wp cache flush'
+    required: false
+  dry-run:
+    default: 'false'
+    description: '"true" lists what rsync would send and delete, and runs nothing on the server'
+    required: false
+
+runs:
+  using: composite
+  steps:
+    - name: Check the inputs
+      shell: bash
+      env:
+        REMOTE_PATH: ${{ inputs.path }}
+        SOURCE: ${{ inputs.source }}
+        COMPOSER: ${{ inputs.composer }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: |
+        set -euo pipefail
+        fail() { echo "::error::$1"; exit 1; }
+
+        # rsync --delete empties whatever it's pointed at, so only take a plain absolute path below the root.
+        [[ "$REMOTE_PATH" =~ ^/[A-Za-z0-9._/-]+$ ]] || fail "path '${REMOTE_PATH}' must be an absolute path of letters, digits, '.', '_', '-' and '/'."
+        [[ "$REMOTE_PATH" != *..* ]] || fail "path '${REMOTE_PATH}' may not contain '..'."
+        [ "$(echo "$REMOTE_PATH" | tr -s '/' | sed 's:/*$::' | tr -cd '/' | wc -c)" -ge 2 ] \
+          || fail "path '${REMOTE_PATH}' must be at least two directories deep, e.g. /home/user/site."
+        [ -d "$SOURCE" ] || fail "source '${SOURCE}' not found in the workspace."
+        [[ "$COMPOSER" == 'true' || "$COMPOSER" == 'false' ]] || fail "composer must be 'true' or 'false'."
+        [[ "$DRY_RUN" == 'true' || "$DRY_RUN" == 'false' ]] || fail "dry-run must be 'true' or 'false'."
+        if [ "$COMPOSER" == 'true' ]; then
+          [ -f "${SOURCE}/composer.json" ] || fail "composer is 'true' but ${SOURCE}/composer.json is missing."
+          [ -f "${SOURCE}/composer.lock" ] \
+            || fail "composer is 'true' but ${SOURCE}/composer.lock is missing: commit it, or run 'composer update --no-install' before this step."
+        fi
+
+    - name: Sync and install
+      shell: bash
+      env:
+        SSH_HOST: ${{ inputs.host }}
+        SSH_PORT: ${{ inputs.port }}
+        SSH_USER: ${{ inputs.user }}
+        SSH_KEY: ${{ inputs.ssh-key }}
+        KNOWN_HOSTS: ${{ inputs.known-hosts }}
+        REMOTE_PATH: ${{ inputs.path }}
+        SOURCE: ${{ inputs.source }}
+        FILTER: ${{ inputs.filter }}
+        COMPOSER: ${{ inputs.composer }}
+        COMPOSER_COMMAND: ${{ inputs.composer-command }}
+        POST_DEPLOY: ${{ inputs.post-deploy }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: |
+        set -euo pipefail
+        ssh_dir=$(mktemp -d)
+        trap 'rm -rf "$ssh_dir"' EXIT
+        printf '%s\n' "$SSH_KEY" > "${ssh_dir}/key"
+        chmod 600 "${ssh_dir}/key"
+        if [ -n "$KNOWN_HOSTS" ]; then
+          printf '%s\n' "$KNOWN_HOSTS" > "${ssh_dir}/known_hosts"
+        else
+          echo "::notice::No known-hosts input: trusting the host key from ssh-keyscan."
+          ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" > "${ssh_dir}/known_hosts" 2>/dev/null
+        fi
+        ssh_cmd="ssh -i ${ssh_dir}/key -p ${SSH_PORT} -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${ssh_dir}/known_hosts"
+        remote_path=${REMOTE_PATH%/}
+
+        # Filter rules: the caller's first (rsync uses the first match), then what is never deployed.
+        rules="${ssh_dir}/filter"
+        : > "$rules"
+        if [ -n "$FILTER" ]; then
+          printf '%s\n' "$FILTER" | sed '/^[[:space:]]*$/d' >> "$rules"
+        fi
+        printf '%s\n' '- .git/' '- .github/' '- .claude/' '- node_modules/' >> "$rules"
+        if [ "$COMPOSER" == 'true' ]; then
+          # Composer owns /vendor/ on the server: not sent, not deleted by rsync, pruned by composer install.
+          printf '%s\n' '- /vendor/' >> "$rules"
+        fi
+        echo "Filter rules:"
+        sed 's/^/  /' "$rules"
+
+        rsync_args=(-az --delete-after --itemize-changes --filter="merge ${rules}" -e "$ssh_cmd")
+        if [ "$DRY_RUN" == 'true' ]; then
+          rsync_args+=(--dry-run)
+          echo "::notice::Dry run: nothing is changed on the server."
+        fi
+        rsync "${rsync_args[@]}" "${SOURCE%/}/" "${SSH_USER}@${SSH_HOST}:${remote_path}/"
+
+        if [ "$DRY_RUN" == 'true' ]; then
+          exit 0
+        fi
+
+        # Remote commands go in on stdin, so nothing in them is parsed by the remote login shell's command line.
+        {
+          echo 'set -euo pipefail'
+          printf 'cd %q\n' "$remote_path"
+          if [ "$COMPOSER" == 'true' ]; then
+            printf '%s\n' "$COMPOSER_COMMAND"
+          fi
+          if [ -n "$POST_DEPLOY" ]; then
+            printf '%s\n' "$POST_DEPLOY"
+          fi
+        } | $ssh_cmd "${SSH_USER}@${SSH_HOST}" 'bash -s'

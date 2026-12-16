@@ -44,3 +44,78 @@ jobs:
             test -x "$f" || { echo "::error::$f is missing or not executable"; exit 1; }
           done
 
+
+  deploy:
+    name: Deploy action
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Start an SSH server on localhost
+        id: ssh
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq openssh-server rsync
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          ssh-keygen -q -t ed25519 -N '' -f ~/deploy_key
+          cat ~/deploy_key.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
+          sudo systemctl start ssh
+          {
+            echo 'key<<KEY'
+            cat ~/deploy_key
+            echo 'KEY'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Make a project and a server copy with files it keeps and files it should lose
+        run: |
+          mkdir -p /tmp/deploy-test/src/app /tmp/deploy-test/site/uploads /tmp/deploy-test/site/app
+          cd /tmp/deploy-test/src
+          echo '{"name": "test/site", "require": {}}' > composer.json
+          composer update --no-install --no-interaction --quiet
+          echo '<?php // new' > app/index.php
+          cd /tmp/deploy-test/site
+          echo 'SECRET=1' > .env
+          echo 'photo' > uploads/photo.jpg
+          echo '<?php // removed from the project' > app/old.php
+
+      - name: Dry run
+        uses: ./actions/deploy
+        with:
+          host: localhost
+          user: runner
+          ssh-key: ${{ steps.ssh.outputs.key }}
+          path: /tmp/deploy-test/site
+          source: /tmp/deploy-test/src
+          filter: |
+            - /.env
+            - /uploads/
+          dry-run: 'true'
+
+      - name: The dry run changed nothing
+        run: |
+          test -f /tmp/deploy-test/site/app/old.php
+          test ! -e /tmp/deploy-test/site/app/index.php
+
+      - name: Deploy
+        uses: ./actions/deploy
+        with:
+          host: localhost
+          user: runner
+          ssh-key: ${{ steps.ssh.outputs.key }}
+          path: /tmp/deploy-test/site
+          source: /tmp/deploy-test/src
+          filter: |
+            - /.env
+            - /uploads/
+          post-deploy: touch deployed.txt
+
+      - name: Check the server copy
+        run: |
+          cd /tmp/deploy-test/site
+          test -f app/index.php || { echo "::error::the new file wasn't sent"; exit 1; }
+          test ! -e app/old.php || { echo "::error::the removed file wasn't deleted"; exit 1; }
+          test -f .env || { echo "::error::.env was deleted"; exit 1; }
+          test -f uploads/photo.jpg || { echo "::error::uploads were deleted"; exit 1; }
+          test -f vendor/autoload.php || { echo "::error::composer install didn't run"; exit 1; }
+          test -f deployed.txt || { echo "::error::post-deploy didn't run"; exit 1; }
