@@ -61,6 +61,7 @@ Composite actions for CI, used straight from this repository (no Composer instal
 | `thefrosty/wp-utilities-dev/actions/playwright@main` | Runs a project's Playwright suite and uploads the report (see [Browser tests action](#browser-tests-action)). |
 | `thefrosty/wp-utilities-dev/actions/typos@main` | Spell-checks the repository with [crate-ci/typos](https://github.com/crate-ci/typos), using the project's `_typos.toml`. `crate-ci/typos` is pinned only here, so Dependabot updates it in one place. |
 | `thefrosty/wp-utilities-dev/actions/spinupwp-nginx@main` | Deploys a repository's Nginx include files to a [SpinupWP](https://spinupwp.com) site, then tests and reloads Nginx (see [SpinupWP Nginx includes](#spinupwp-nginx-includes)). |
+| `thefrosty/wp-utilities-dev/actions/deploy@main` | Syncs a project to a server with `rsync --delete`, then runs `composer install` there (see [Deploy over SSH](#deploy-over-ssh)). |
 
 ```yaml
 - name: Setup
@@ -183,6 +184,55 @@ files to a [SpinupWP](https://spinupwp.com) site's Nginx include directories as 
 
 See **[actions/spinupwp-nginx/README.md](actions/spinupwp-nginx/README.md)** for setup, workflow and config examples,
 the inputs and troubleshooting.
+
+## Deploy over SSH
+
+`actions/deploy` deploys a project to a server you can SSH into:
+
+1. It syncs the workspace with `rsync --delete-after`, so a file removed from the project is removed from the server.
+2. It runs `composer install` in the project's directory on the server. `/vendor/` is left out of the sync, so Composer manages it there and removes packages that are no longer in `composer.lock`.
+3. It runs any `post-deploy` commands.
+
+```yaml
+- name: Make composer.lock (when it isn't committed)
+  run: composer update --no-install --no-interaction
+
+- name: Deploy
+  uses: thefrosty/wp-utilities-dev/actions/deploy@main
+  with:
+    host: ${{ secrets.DEPLOY_HOST }}
+    user: ${{ secrets.DEPLOY_USER }}
+    ssh-key: ${{ secrets.DEPLOY_KEY }}
+    path: ${{ secrets.DEPLOY_PATH }}
+    filter: |
+      - /.env
+      - /public/app/uploads/
+      - /public/wp/
+    post-deploy: wp cache flush
+```
+
+**`filter` is what keeps the server's own files.** Its lines are [rsync filter rules](https://download.samba.org/pub/rsync/rsync.1#FILTER_RULES), checked before the action's own. A path excluded with `-` is neither sent nor deleted. Exclude everything the server keeps for itself:
+- `.env`, uploads, caches and logs;
+- the directories Composer installs outside `vendor/`, such as Bedrock's `public/wp/` and `public/app/plugins/*`. To send one of your own plugins from there, add a `+` rule for it first.
+
+`.git/`, `.github/`, `.claude/` and `node_modules/` are never sent.
+
+**Try a new filter with `dry-run: 'true'` first.** It lists what rsync would send and delete (`*deleting` lines), and changes nothing on the server.
+
+| Input | Default | What it is |
+| --- | --- | --- |
+| `host`, `user`, `ssh-key` | (required) | The server, the user that owns the site's files, and that user's private key |
+| `path` | (required) | The project's absolute directory on the server, at least two levels deep, e.g. `/home/site/files` |
+| `port` | `22` | SSH port |
+| `known-hosts` | empty | The server's `known_hosts` lines. Empty trusts the key from `ssh-keyscan` on first use |
+| `source` | `.` | The directory to deploy |
+| `filter` | empty | rsync filter rules, one per line |
+| `composer` | `true` | `false` syncs the workspace as it is, `vendor/` included, and runs no Composer |
+| `composer-command` | `composer install --no-dev --no-interaction --no-progress --optimize-autoloader --prefer-dist` | Run on the server |
+| `post-deploy` | empty | Shell commands run on the server after Composer |
+| `dry-run` | `false` | `true` only lists the changes |
+
+With `composer: true`, `composer.json` and `composer.lock` must be in the workspace, and the server needs PHP and Composer. While Composer runs, the new code is live with the old `vendor/`, so keep dependency changes and code that needs them in separate deploys when that matters.
 
 ## PHPCS coding standard
 
