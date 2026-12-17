@@ -62,6 +62,7 @@ Composite actions for CI, used straight from this repository (no Composer instal
 | `thefrosty/wp-utilities-dev/actions/typos@main` | Spell-checks the repository with [crate-ci/typos](https://github.com/crate-ci/typos), using the project's `_typos.toml`. `crate-ci/typos` is pinned only here, so Dependabot updates it in one place. |
 | `thefrosty/wp-utilities-dev/actions/spinupwp-nginx@main` | Deploys a repository's Nginx include files to a [SpinupWP](https://spinupwp.com) site, then tests and reloads Nginx (see [SpinupWP Nginx includes](#spinupwp-nginx-includes)). |
 | `thefrosty/wp-utilities-dev/actions/deploy@main` | Syncs a project to a server with `rsync --delete`, then runs `composer install` there (see [Deploy over SSH](#deploy-over-ssh)). |
+| `thefrosty/wp-utilities-dev/actions/dotenv@main` | Writes `KEY=value` lines, usually from GitHub secrets, into a managed block of a server's `.env`, leaving its other lines alone (see [Managed .env block](#managed-env-block)). |
 
 ```yaml
 - name: Setup
@@ -233,6 +234,54 @@ the inputs and troubleshooting.
 | `dry-run` | `false` | `true` only lists the changes |
 
 With `composer: true`, `composer.json` and `composer.lock` must be in the workspace, and the server needs PHP and Composer. While Composer runs, the new code is live with the old `vendor/`, so keep dependency changes and code that needs them in separate deploys when that matters.
+
+## Managed .env block
+
+`actions/dotenv` keeps some of a server's `.env` values in GitHub secrets and leaves the rest to the server. It writes its lines between two marker lines, and replaces only what's between them on each run:
+
+```
+DB_PASSWORD=set-on-the-server
+# >>> BEGIN managed by GitHub Actions: deploy >>>
+STRIPE_SECRET_KEY=sk_live_…
+# <<< END managed by GitHub Actions: deploy <<<
+```
+
+Run it before `actions/deploy`:
+
+```yaml
+- name: Update the managed .env block
+  uses: thefrosty/wp-utilities-dev/actions/dotenv@main
+  with:
+    host: ${{ secrets.DEPLOY_HOST }}
+    user: ${{ secrets.DEPLOY_USER }}
+    ssh-key: ${{ secrets.DEPLOY_KEY }}
+    path: ${{ secrets.DEPLOY_PATH }}
+    values: |
+      STRIPE_SECRET_KEY=${{ secrets.STRIPE_SECRET_KEY }}
+      STRIPE_WEBHOOK_SECRET=${{ secrets.STRIPE_WEBHOOK_SECRET }}
+```
+
+- **Lines outside the block are never changed.** The first run appends the block, after a blank line.
+- **A key in the block can't also be set outside it.** The run fails and names the key, since which value loads would depend on the loader. Move the key: delete it from the server's lines, or drop it from `values`.
+- **A value of an unset secret is skipped** (`skip-empty`, on by default). Add keys to `values` before their secrets exist; each one is written once its secret has a value.
+- **A block with no keys fails**, unless `allow-empty: 'true'`. This stops a run whose secrets are all missing from emptying the block.
+- **Values are never printed.** The log lists key names as added, changed, removed or unchanged. The values travel on SSH's stdin in a quoted heredoc. The file is written to a temp file beside it and moved into place, keeping the file's mode (600 when it's new).
+- **`dry-run: 'true'`** lists the key changes, and writes nothing.
+- Lines are `KEY=value`, `export KEY=value`, `#` comments or blank. A value can't span lines.
+
+| Input | Default | What it is |
+| --- | --- | --- |
+| `host`, `user`, `ssh-key` | (required) | As for `actions/deploy` |
+| `path` | (required) | The project's absolute directory on the server |
+| `values` | (required) | The block's lines |
+| `port`, `known-hosts` | `22`, empty | As for `actions/deploy` |
+| `file` | `.env` | The env file's name in `path` |
+| `block` | `deploy` | The block's name, in its marker lines. Give each workflow that writes the same file its own |
+| `skip-empty` | `true` | Leave out `KEY=` lines with no value |
+| `allow-empty` | `false` | Let a block with no keys empty the block on the server |
+| `dry-run` | `false` | Only list the key changes |
+
+If both marker lines aren't there exactly once each, for example after a hand edit cut one, the run fails without changing the file. Fix the file by hand.
 
 ## PHPCS coding standard
 

@@ -38,6 +38,10 @@ and the README.
   `actions/deploy` syncs a project to a server with `rsync --delete-after` (the caller's `filter` rules first, then
   `.git/`, `.github/`, `.claude/`, `node_modules/` and, with `composer: true`, `/vendor/`), then runs `composer install`
   and any `post-deploy` commands over SSH. CI's `deploy` job runs it against an SSH server on localhost.
+  `actions/dotenv` writes `values` (KEY=value lines, usually secrets) between `# >>> BEGIN managed by GitHub
+  Actions: <block> >>>` and its END line in a server's `.env`, leaving the other lines alone; `apply.sh` runs on the
+  server via `bash -s`, with the values in a quoted heredoc ahead of it. It refuses a managed key also set outside the
+  block, unbalanced markers and an empty block, and prints key names only. CI's `dotenv` job tests it over SSH.
   Don't `export-ignore` `actions/`: Actions downloads the repository archive, which leaves out export-ignored paths.
 - The shared PHPCS standard, `TheFrostyCodingStandard`, lives in
   [thefrosty/coding-standard](https://github.com/thefrosty/coding-standard), not here.

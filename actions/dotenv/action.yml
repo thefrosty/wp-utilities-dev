@@ -1,0 +1,156 @@
+name: Managed .env block over SSH
+description: "Writes KEY=value lines, usually from GitHub secrets, into a managed block of a server's .env file, leaving every other line as it is"
+
+inputs:
+  host:
+    description: 'Server hostname or IP'
+    required: true
+  port:
+    default: '22'
+    description: 'SSH port'
+    required: false
+  user:
+    description: 'The SSH user that owns the site''s files'
+    required: true
+  ssh-key:
+    description: 'Private SSH key for the user'
+    required: true
+  known-hosts:
+    default: ''
+    description: 'The server''s known_hosts line(s). Empty: the host key is fetched with ssh-keyscan (trust on first use)'
+    required: false
+  path:
+    description: 'The project''s absolute directory on the server'
+    required: true
+  file:
+    default: '.env'
+    description: 'The env file''s name in that directory'
+    required: false
+  block:
+    default: 'deploy'
+    description: 'The managed block''s name, in its BEGIN and END lines. Use a different name for each workflow that writes the same file'
+    required: false
+  values:
+    description: >-
+      The block's lines: KEY=value (optionally "export KEY=value"), blank lines and # comments. Usually
+      KEY=${{ secrets.KEY }} lines. A value can't span lines
+    required: true
+  skip-empty:
+    default: 'true'
+    description: '"true" leaves out KEY= lines with no value, such as a secret that isn''t set yet, so the key is not managed'
+    required: false
+  allow-empty:
+    default: 'false'
+    description: '"true" lets a block with no keys through, which empties the block on the server. "false" fails instead'
+    required: false
+  dry-run:
+    default: 'false'
+    description: '"true" lists the keys that would be added, changed and removed, and changes nothing'
+    required: false
+
+runs:
+  using: composite
+  steps:
+    - name: Check the inputs and the block
+      id: check
+      shell: bash
+      env:
+        REMOTE_PATH: ${{ inputs.path }}
+        FILE: ${{ inputs.file }}
+        BLOCK: ${{ inputs.block }}
+        VALUES: ${{ inputs.values }}
+        SKIP_EMPTY: ${{ inputs.skip-empty }}
+        ALLOW_EMPTY: ${{ inputs.allow-empty }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: |
+        set -euo pipefail
+        fail() { echo "::error::$1"; exit 1; }
+
+        [[ "$REMOTE_PATH" =~ ^/[A-Za-z0-9._/-]+$ ]] || fail "path '${REMOTE_PATH}' must be an absolute path of letters, digits, '.', '_', '-' and '/'."
+        [[ "$REMOTE_PATH" != *..* ]] || fail "path '${REMOTE_PATH}' may not contain '..'."
+        [[ "$FILE" =~ ^[A-Za-z0-9._-]+$ ]] || fail "file '${FILE}' must be a plain file name."
+        [[ "$BLOCK" =~ ^[A-Za-z0-9\ ._/-]+$ ]] || fail "block '${BLOCK}' may only use letters, digits, spaces, '.', '_', '-' and '/'."
+        for flag in SKIP_EMPTY ALLOW_EMPTY DRY_RUN; do
+          [[ "${!flag}" == 'true' || "${!flag}" == 'false' ]] || fail "$(echo "$flag" | tr 'A-Z_' 'a-z-') must be 'true' or 'false'."
+        done
+
+        # Check every line, and keep the ones that go in the block. Line numbers only: values are never printed.
+        out="${RUNNER_TEMP}/dotenv-$(openssl rand -hex 8)"
+        (umask 077 && : > "$out")
+        declare -A seen=()
+        keys=0
+        number=0
+        while IFS= read -r line || [ -n "$line" ]; do
+          number=$((number + 1))
+          if [[ "$line" =~ ^[[:space:]]*$ ]]; then
+            continue
+          fi
+          if [[ "$line" =~ ^[[:space:]]*# ]]; then
+            [[ "$line" =~ ^[[:space:]]*#\ (\>\>\>|\<\<\<) ]] && fail "values line ${number}: a comment can't start like the block's BEGIN or END line."
+            printf '%s\n' "$line" >> "$out"
+            continue
+          fi
+          [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] \
+            || fail "values line ${number} isn't KEY=value, a comment or blank."
+          key=${BASH_REMATCH[2]}
+          value=${BASH_REMATCH[3]}
+          [ -n "${seen[$key]:-}" ] && fail "values line ${number}: ${key} is set twice."
+          seen[$key]=1
+          if [ "$SKIP_EMPTY" == 'true' ] && [[ "$value" =~ ^[[:space:]]*(\"\"|\'\')?[[:space:]]*$ ]]; then
+            echo "Skipping ${key}: no value."
+            continue
+          fi
+          printf '%s\n' "$line" >> "$out"
+          keys=$((keys + 1))
+        done <<< "$VALUES"
+
+        if [ "$keys" -eq 0 ] && [ "$ALLOW_EMPTY" != 'true' ]; then
+          rm -f "$out"
+          fail "values has no keys to write. If that's meant to empty the block on the server, set allow-empty: 'true'."
+        fi
+        echo "${keys} key(s) for the '${BLOCK}' block."
+        echo "values-file=${out}" >> "$GITHUB_OUTPUT"
+
+    - name: Write the block on the server
+      shell: bash
+      env:
+        VALUES_FILE: ${{ steps.check.outputs.values-file }}
+        SSH_HOST: ${{ inputs.host }}
+        SSH_PORT: ${{ inputs.port }}
+        SSH_USER: ${{ inputs.user }}
+        SSH_KEY: ${{ inputs.ssh-key }}
+        KNOWN_HOSTS: ${{ inputs.known-hosts }}
+        REMOTE_PATH: ${{ inputs.path }}
+        FILE: ${{ inputs.file }}
+        BLOCK: ${{ inputs.block }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: |
+        set -euo pipefail
+        ssh_dir=$(mktemp -d)
+        trap 'rm -rf "$ssh_dir" "$VALUES_FILE"' EXIT
+        printf '%s\n' "$SSH_KEY" > "${ssh_dir}/key"
+        chmod 600 "${ssh_dir}/key"
+        if [ -n "$KNOWN_HOSTS" ]; then
+          printf '%s\n' "$KNOWN_HOSTS" > "${ssh_dir}/known_hosts"
+        else
+          echo "::notice::No known-hosts input: trusting the host key from ssh-keyscan."
+          ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" > "${ssh_dir}/known_hosts" 2>/dev/null
+        fi
+        ssh_opts=(-i "${ssh_dir}/key" -p "$SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes
+          -o UserKnownHostsFile="${ssh_dir}/known_hosts")
+
+        # One script on stdin: the values in a quoted heredoc (nothing in them is expanded), then apply.sh. Nothing
+        # with a value goes on a command line or into a file on the server other than the env file itself.
+        delimiter="DOTENV_$(openssl rand -hex 16)"
+        if grep -qxF "$delimiter" "$VALUES_FILE"; then
+          echo "::error::A values line matches the heredoc delimiter: run the job again."
+          exit 1
+        fi
+        target="${REMOTE_PATH%/}/${FILE}"
+        {
+          printf "VALUES=\$(cat <<'%s'\n" "$delimiter"
+          cat "$VALUES_FILE"
+          printf '%s\n)\n' "$delimiter"
+          cat "${GITHUB_ACTION_PATH}/apply.sh"
+        } | ssh "${ssh_opts[@]}" "${SSH_USER}@${SSH_HOST}" \
+          "bash -s -- $(printf '%q' "$target") $(printf '%q' "$BLOCK") $(printf '%q' "$DRY_RUN")"
