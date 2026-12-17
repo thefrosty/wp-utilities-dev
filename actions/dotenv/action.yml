@@ -33,7 +33,7 @@ inputs:
   values:
     description: >-
       The block's lines: KEY=value (optionally "export KEY=value"), blank lines and # comments. Usually
-      KEY=${{ secrets.KEY }} lines. A value can't span lines
+      KEY=<a secret> lines. A value can't span lines
     required: true
   skip-empty:
     default: 'true'
