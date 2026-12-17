@@ -54,18 +54,9 @@ jobs:
 
       - name: Start an SSH server on localhost
         id: ssh
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq openssh-server rsync
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          ssh-keygen -q -t ed25519 -N '' -f ~/deploy_key
-          cat ~/deploy_key.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
-          sudo systemctl start ssh
-          {
-            echo 'key<<KEY'
-            cat ~/deploy_key
-            echo 'KEY'
-          } >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/ssh-server
+        with:
+          packages: rsync
 
       - name: Make a project and a server copy with files it keeps and files it should lose
         run: |
@@ -119,3 +110,109 @@ jobs:
           test -f uploads/photo.jpg || { echo "::error::uploads were deleted"; exit 1; }
           test -f vendor/autoload.php || { echo "::error::composer install didn't run"; exit 1; }
           test -f deployed.txt || { echo "::error::post-deploy didn't run"; exit 1; }
+
+  dotenv:
+    name: Dotenv action
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Start an SSH server on localhost
+        id: ssh
+        uses: ./.github/actions/ssh-server
+
+      - name: Make a server .env with lines of its own
+        run: |
+          mkdir -p /tmp/dotenv-test/site
+          printf 'DB_NAME=site\nDB_PASSWORD=kept-on-the-server\n' > /tmp/dotenv-test/site/.env
+          chmod 640 /tmp/dotenv-test/site/.env
+
+      - name: Write the block
+        uses: ./actions/dotenv
+        with:
+          host: localhost
+          user: runner
+          ssh-key: ${{ steps.ssh.outputs.key }}
+          path: /tmp/dotenv-test/site
+          values: |
+            # From GitHub secrets
+            STRIPE_SECRET_KEY=sk_test_one
+            WP_ENV='production'
+            NOT_SET_YET=
+
+      - name: The block was added and the server's lines kept
+        run: |
+          cd /tmp/dotenv-test/site
+          cat .env
+          grep -qxF 'DB_PASSWORD=kept-on-the-server' .env
+          grep -qxF 'STRIPE_SECRET_KEY=sk_test_one' .env
+          grep -qxF "WP_ENV='production'" .env
+          ! grep -q 'NOT_SET_YET' .env
+          test "$(grep -c '^# >>> BEGIN managed by GitHub Actions: deploy >>>$' .env)" = 1
+          test "$(stat -c '%a' .env)" = 640
+          echo 'AFTER_BLOCK=also-kept' >> .env
+
+      - name: Dry run of a change
+        uses: ./actions/dotenv
+        with:
+          host: localhost
+          user: runner
+          ssh-key: ${{ steps.ssh.outputs.key }}
+          path: /tmp/dotenv-test/site
+          values: STRIPE_SECRET_KEY=sk_test_two
+          dry-run: 'true'
+
+      - name: The dry run changed nothing
+        run: grep -qxF 'STRIPE_SECRET_KEY=sk_test_one' /tmp/dotenv-test/site/.env
+
+      - name: Replace the block
+        uses: ./actions/dotenv
+        with:
+          host: localhost
+          user: runner
+          ssh-key: ${{ steps.ssh.outputs.key }}
+          path: /tmp/dotenv-test/site
+          values: |
+            STRIPE_SECRET_KEY=sk_test_two
+            RESEND_API_KEY=re_test
+
+      - name: The block was replaced in place
+        run: |
+          cd /tmp/dotenv-test/site
+          cat .env
+          grep -qxF 'STRIPE_SECRET_KEY=sk_test_two' .env
+          grep -qxF 'RESEND_API_KEY=re_test' .env
+          ! grep -q 'WP_ENV' .env
+          test "$(tail -n 1 .env)" = 'AFTER_BLOCK=also-kept'
+          grep -qxF 'DB_PASSWORD=kept-on-the-server' .env
+          test "$(grep -c 'BEGIN managed' .env)" = 1
+
+      - name: A key also set outside the block is refused
+        id: conflict
+        continue-on-error: true
+        uses: ./actions/dotenv
+        with:
+          host: localhost
+          user: runner
+          ssh-key: ${{ steps.ssh.outputs.key }}
+          path: /tmp/dotenv-test/site
+          values: DB_NAME=other
+
+      - name: No keys at all is refused
+        id: empty
+        continue-on-error: true
+        uses: ./actions/dotenv
+        with:
+          host: localhost
+          user: runner
+          ssh-key: ${{ steps.ssh.outputs.key }}
+          path: /tmp/dotenv-test/site
+          values: NOT_SET_YET=
+
+      - name: Both were refused, and the file is as it was
+        run: |
+          test "${{ steps.conflict.outcome }}" = failure
+          test "${{ steps.empty.outcome }}" = failure
+          grep -qxF 'DB_NAME=site' /tmp/dotenv-test/site/.env
+          grep -qxF 'STRIPE_SECRET_KEY=sk_test_two' /tmp/dotenv-test/site/.env

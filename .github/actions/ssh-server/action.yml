@@ -1,0 +1,36 @@
+name: SSH server on localhost
+description: "For this repository's CI only: starts sshd on the runner, with a new key the runner user can log in with, so deploy-style actions can be tested end to end"
+
+inputs:
+  packages:
+    default: ''
+    description: 'More apt packages the test needs on the "server", such as rsync'
+    required: false
+
+outputs:
+  key:
+    description: 'The private key that logs in as the runner user on localhost'
+    value: ${{ steps.start.outputs.key }}
+
+runs:
+  using: composite
+  steps:
+    - name: Start sshd with a new key
+      id: start
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        set -euo pipefail
+        sudo apt-get update -qq
+        # shellcheck disable=SC2086 # PACKAGES is a space-separated list.
+        sudo apt-get install -y -qq openssh-server ${PACKAGES}
+        mkdir -p ~/.ssh && chmod 700 ~/.ssh
+        ssh-keygen -q -t ed25519 -N '' -f ~/deploy_key
+        cat ~/deploy_key.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
+        sudo systemctl start ssh
+        {
+          echo 'key<<KEY'
+          cat ~/deploy_key
+          echo 'KEY'
+        } >> "$GITHUB_OUTPUT"
