@@ -12,7 +12,7 @@ inputs:
     required: false
   db-host:
     default: '127.0.0.1'
-    description: 'wp-tests: the test database host, with its port and the MySQL service's mapped port, e.g. 127.0.0.1:32768'
+    description: "wp-tests: the test database host and the MySQL service's mapped port, e.g. 127.0.0.1:32768"
     required: false
   db-name:
     default: 'wordpress_test'
