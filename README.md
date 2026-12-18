@@ -84,6 +84,37 @@ Inputs: `php-version` and `extensions-cache-key` (required), `token` (required; 
 list the changed files), `extensions` (default `curl, mysql, zip`), `coverage` (default `xdebug`), `tools` (default
 `composer`) and `composer-auth-json`. Moving from `thefrosty/ci-setup@main` only changes the `uses:` line.
 
+#### WordPress test suite
+
+For a PHPUnit job, `wp-tests: 'true'` also installs Subversion (`ubuntu-latest` doesn't ship it), then WordPress and
+its PHPUnit test suite with this package's [`install-wp-tests.sh`](bin/install-wp-tests.sh). The script exports the
+suite with `svn`. It replaces a workflow's own **Install SVN** and **Setup WordPress** steps:
+
+```yaml
+- name: Setup
+  id: ci-setup
+  uses: thefrosty/wp-utilities-dev/actions/ci-setup@main
+  with:
+    extensions: 'curl, mysql, mysqli, zip'
+    extensions-cache-key: run-phpunit-${{ matrix.wp-version }}-${{ matrix.php-version }}
+    php-version: ${{ matrix.php-version }}
+    token: ${{ secrets.GITHUB_TOKEN }}
+    tools: 'composer, phpunit:11'
+    wp-tests: 'true'
+    wp-version: ${{ matrix.wp-version }}
+    db-host: 127.0.0.1:${{ job.services.mysql.ports['3306'] }}
+```
+
+| Input | Default | |
+|---|---|---|
+| `wp-tests` | `'false'` | `'true'` to install Subversion, WordPress and its test suite. |
+| `wp-version` | `'latest'` | `latest`, `trunk`, `nightly` or a version number. |
+| `db-host` | `'127.0.0.1'` | The test database host, with the MySQL service's mapped port. |
+| `db-name` / `db-user` / `db-pass` | `wordpress_test` / `root` / `root` | The test database login. |
+| `wp-tests-skip-db-create` | `'true'` | Leave it on when the MySQL service creates the database (`MYSQL_DATABASE`). |
+
+WordPress goes to `/tmp/wordpress` and the suite to `/tmp/wordpress-tests-lib`, the script's defaults.
+
 The `files` output lists the files a pull request (or push) changed, space-separated, leaving out deleted files:
 
 - **Pull requests:** the PR's own file list (its "Files changed" tab, up to 3,000 files), so a branch that's behind its
