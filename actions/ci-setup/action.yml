@@ -10,6 +10,22 @@ inputs:
     default: 'xdebug'
     description: 'shivammathur/setup-php coverage'
     required: false
+  db-host:
+    default: '127.0.0.1'
+    description: "wp-tests: the test database host and the MySQL service's mapped port, e.g. 127.0.0.1:32768"
+    required: false
+  db-name:
+    default: 'wordpress_test'
+    description: 'wp-tests: the test database name'
+    required: false
+  db-pass:
+    default: 'root'
+    description: 'wp-tests: the test database password'
+    required: false
+  db-user:
+    default: 'root'
+    description: 'wp-tests: the test database user'
+    required: false
   extensions:
     default: 'curl, mysql, zip'
     description: 'shivammathur/setup-php extensions'
@@ -26,6 +42,18 @@ inputs:
   tools:
     default: 'composer'
     description: 'shivammathur/setup-php tools'
+    required: false
+  wp-tests:
+    default: 'false'
+    description: "'true' installs WordPress and its PHPUnit test suite (bin/install-wp-tests.sh), for PHPUnit jobs"
+    required: false
+  wp-tests-skip-db-create:
+    default: 'true'
+    description: "wp-tests: 'true' when the database already exists (a MySQL service with MYSQL_DATABASE set)"
+    required: false
+  wp-version:
+    default: 'latest'
+    description: "wp-tests: the WordPress version ('latest', 'trunk', 'nightly' or a version number)"
     required: false
 outputs:
   files:
@@ -73,6 +101,18 @@ runs:
     - name: Composer update
       run: composer update --no-interaction --optimize-autoloader
       shell: bash
+
+    - name: Install WordPress and its test suite
+      if: ${{ inputs.wp-tests == 'true' }}
+      shell: bash
+      env:
+        DB_HOST: ${{ inputs.db-host }}
+        DB_NAME: ${{ inputs.db-name }}
+        DB_PASS: ${{ inputs.db-pass }}
+        DB_USER: ${{ inputs.db-user }}
+        SKIP_DB_CREATE: ${{ inputs.wp-tests-skip-db-create }}
+        WP_VERSION: ${{ inputs.wp-version }}
+      run: bash "$GITHUB_ACTION_PATH/../../bin/install-wp-tests.sh" "$DB_NAME" "$DB_USER" "$DB_PASS" "$DB_HOST" "$WP_VERSION" "$SKIP_DB_CREATE"
 
     # The files this PR (or push) changed, minus deletions, space-separated in `all`.
     # 1. Pull requests: the PR's own file list, the same as its "Files changed" tab, so it doesn't matter how far the

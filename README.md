@@ -18,7 +18,7 @@ Composer links each script into your `vendor/bin` directory.
 |---|---|
 | `create-all-branches.sh` | In CI, fetches and creates local tracking branches for every remote branch. |
 | `eslint.sh` | Lints changed JS files (`.js`, `.jsx`, `.mjs`, `.cjs`) with ESLint or standard (see below). |
-| `install-wp-tests.sh` | Installs WordPress and the WordPress PHPUnit test suite (from wp-cli's scaffold). |
+| `install-wp-tests.sh` | Installs WordPress and the WordPress PHPUnit test suite: WP-CLI's current scaffold template, which downloads from GitHub, no Subversion needed. |
 | `phpcbf.sh` | Runs `phpcbf` on the PHP files changed against the default branch. |
 | `phpcs.sh` | Runs `phpcs` on the PHP files changed against the default branch. |
 | `phpstan.sh` | Runs `phpstan analyze` on changed PHP files (excluding `tests/`). |
@@ -83,6 +83,38 @@ Composite actions for CI, used straight from this repository (no Composer instal
 Inputs: `php-version` and `extensions-cache-key` (required), `token` (required; used for Composer's GitHub auth and to
 list the changed files), `extensions` (default `curl, mysql, zip`), `coverage` (default `xdebug`), `tools` (default
 `composer`) and `composer-auth-json`. Moving from `thefrosty/ci-setup@main` only changes the `uses:` line.
+
+#### WordPress test suite
+
+For a PHPUnit job, `wp-tests: 'true'` also installs WordPress and its PHPUnit test suite with this package's
+[`install-wp-tests.sh`](bin/install-wp-tests.sh), WP-CLI's current template. It downloads the suite from GitHub's
+`WordPress/wordpress-develop` archives with curl, so the runner needs no Subversion. It replaces a workflow's own
+**Install SVN** and **Setup WordPress** steps:
+
+```yaml
+- name: Setup
+  id: ci-setup
+  uses: thefrosty/wp-utilities-dev/actions/ci-setup@main
+  with:
+    extensions: 'curl, mysql, mysqli, zip'
+    extensions-cache-key: run-phpunit-${{ matrix.wp-version }}-${{ matrix.php-version }}
+    php-version: ${{ matrix.php-version }}
+    token: ${{ secrets.GITHUB_TOKEN }}
+    tools: 'composer, phpunit:11'
+    wp-tests: 'true'
+    wp-version: ${{ matrix.wp-version }}
+    db-host: 127.0.0.1:${{ job.services.mysql.ports['3306'] }}
+```
+
+| Input | Default | |
+|---|---|---|
+| `wp-tests` | `'false'` | `'true'` to install WordPress and its test suite. |
+| `wp-version` | `'latest'` | `latest`, `trunk`, `nightly` or a version number. |
+| `db-host` | `'127.0.0.1'` | The test database host, with the MySQL service's mapped port. |
+| `db-name` / `db-user` / `db-pass` | `wordpress_test` / `root` / `root` | The test database login. |
+| `wp-tests-skip-db-create` | `'true'` | Leave it on when the MySQL service creates the database (`MYSQL_DATABASE`). |
+
+WordPress goes to `/tmp/wordpress` and the suite to `/tmp/wordpress-tests-lib`, the script's defaults.
 
 The `files` output lists the files a pull request (or push) changed, space-separated, leaving out deleted files:
 
