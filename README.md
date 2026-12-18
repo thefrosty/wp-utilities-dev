@@ -18,7 +18,7 @@ Composer links each script into your `vendor/bin` directory.
 |---|---|
 | `create-all-branches.sh` | In CI, fetches and creates local tracking branches for every remote branch. |
 | `eslint.sh` | Lints changed JS files (`.js`, `.jsx`, `.mjs`, `.cjs`) with ESLint or standard (see below). |
-| `install-wp-tests.sh` | Installs WordPress and the WordPress PHPUnit test suite (from wp-cli's scaffold). |
+| `install-wp-tests.sh` | Installs WordPress and the WordPress PHPUnit test suite: WP-CLI's current scaffold template, which downloads from GitHub, no Subversion needed. |
 | `phpcbf.sh` | Runs `phpcbf` on the PHP files changed against the default branch. |
 | `phpcs.sh` | Runs `phpcs` on the PHP files changed against the default branch. |
 | `phpstan.sh` | Runs `phpstan analyze` on changed PHP files (excluding `tests/`). |
@@ -86,9 +86,10 @@ list the changed files), `extensions` (default `curl, mysql, zip`), `coverage` (
 
 #### WordPress test suite
 
-For a PHPUnit job, `wp-tests: 'true'` also installs Subversion (`ubuntu-latest` doesn't ship it), then WordPress and
-its PHPUnit test suite with this package's [`install-wp-tests.sh`](bin/install-wp-tests.sh). The script exports the
-suite with `svn`. It replaces a workflow's own **Install SVN** and **Setup WordPress** steps:
+For a PHPUnit job, `wp-tests: 'true'` also installs WordPress and its PHPUnit test suite with this package's
+[`install-wp-tests.sh`](bin/install-wp-tests.sh), WP-CLI's current template. It downloads the suite from GitHub's
+`WordPress/wordpress-develop` archives with curl, so the runner needs no Subversion. It replaces a workflow's own
+**Install SVN** and **Setup WordPress** steps:
 
 ```yaml
 - name: Setup
@@ -107,7 +108,7 @@ suite with `svn`. It replaces a workflow's own **Install SVN** and **Setup WordP
 
 | Input | Default | |
 |---|---|---|
-| `wp-tests` | `'false'` | `'true'` to install Subversion, WordPress and its test suite. |
+| `wp-tests` | `'false'` | `'true'` to install WordPress and its test suite. |
 | `wp-version` | `'latest'` | `latest`, `trunk`, `nightly` or a version number. |
 | `db-host` | `'127.0.0.1'` | The test database host, with the MySQL service's mapped port. |
 | `db-name` / `db-user` / `db-pass` | `wordpress_test` / `root` / `root` | The test database login. |

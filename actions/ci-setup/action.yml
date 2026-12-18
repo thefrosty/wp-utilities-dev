@@ -45,7 +45,7 @@ inputs:
     required: false
   wp-tests:
     default: 'false'
-    description: "'true' installs Subversion and WordPress with its PHPUnit test suite (bin/install-wp-tests.sh), for PHPUnit jobs"
+    description: "'true' installs WordPress and its PHPUnit test suite (bin/install-wp-tests.sh), for PHPUnit jobs"
     required: false
   wp-tests-skip-db-create:
     default: 'true'
@@ -101,18 +101,6 @@ runs:
     - name: Composer update
       run: composer update --no-interaction --optimize-autoloader
       shell: bash
-
-    # install-wp-tests.sh exports the test suite with svn, which ubuntu-latest (24.04) no longer ships.
-    - name: Install Subversion
-      if: ${{ inputs.wp-tests == 'true' }}
-      shell: bash
-      run: |
-        if command -v svn > /dev/null; then
-          echo "Subversion is already installed."
-        else
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq subversion
-        fi
 
     - name: Install WordPress and its test suite
       if: ${{ inputs.wp-tests == 'true' }}
