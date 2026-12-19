@@ -6,6 +6,10 @@ inputs:
     default: '{}'
     description: 'shivammathur/setup-php env:COMPOSER_AUTH_JSON'
     required: false
+  composer-cache:
+    default: 'true'
+    description: "'true' caches Composer's downloads and package metadata between runs, keyed on composer.json and composer.lock"
+    required: false
   coverage:
     default: 'xdebug'
     description: 'shivammathur/setup-php coverage'
@@ -33,6 +37,10 @@ inputs:
   extensions-cache-key:
     description: 'The key used to cache PHP extensions'
     required: true
+  mysql:
+    default: 'false'
+    description: "'true' starts the runner's own MySQL (8.4 on ubuntu-latest, root/root on 127.0.0.1:3306) in place of a MySQL service container, and creates db-name"
+    required: false
   php-version:
     description: 'The PHP version to be setup'
     required: true
@@ -46,6 +54,10 @@ inputs:
   wp-tests:
     default: 'false'
     description: "'true' installs WordPress and its PHPUnit test suite (bin/install-wp-tests.sh), for PHPUnit jobs"
+    required: false
+  wp-tests-cache:
+    default: 'true'
+    description: "wp-tests: 'true' caches WordPress and the test suite for a released version (not trunk or nightly)"
     required: false
   wp-tests-skip-db-create:
     default: 'true'
@@ -98,9 +110,74 @@ runs:
         GITHUB_TOKEN: ${{ inputs.token }}
       shell: bash
 
+    # Composer's cache (downloads and package metadata), so `composer update` doesn't download every package again.
+    - name: Composer cache directory
+      id: composer-cache
+      if: ${{ inputs.composer-cache == 'true' }}
+      run: echo "dir=$(composer config cache-dir)" >> "$GITHUB_OUTPUT"
+      shell: bash
+
+    - name: Cache Composer
+      if: ${{ inputs.composer-cache == 'true' }}
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.composer-cache.outputs.dir }}
+        key: composer-${{ runner.os }}-php${{ inputs.php-version }}-${{ hashFiles('composer.json', 'composer.lock') }}
+        restore-keys: composer-${{ runner.os }}-php${{ inputs.php-version }}-
+
     - name: Composer update
       run: composer update --no-interaction --optimize-autoloader
       shell: bash
+
+    # The runner image's MySQL starts in a few seconds; a service container is pulled and health-checked first.
+    - name: Start MySQL
+      if: ${{ inputs.mysql == 'true' }}
+      shell: bash
+      env:
+        DB_PASS: ${{ inputs.db-pass }}
+        DB_USER: ${{ inputs.db-user }}
+      run: |
+        set -euo pipefail
+        sudo systemctl start mysql.service
+        for _ in $(seq 1 30); do
+          if mysqladmin ping --host=127.0.0.1 --user="$DB_USER" --password="$DB_PASS" --silent 2>/dev/null; then
+            mysql --version
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "::error title=ci-setup::MySQL didn't start within 30 seconds."
+        exit 1
+
+    # A cache key for WordPress and the test suite: the released version they're for. `latest` is looked up, an x.y
+    # version (which follows its newest x.y.z) is refreshed weekly, and trunk or nightly aren't cached.
+    - name: WordPress version
+      id: wp-version
+      if: ${{ inputs.wp-tests == 'true' && inputs.wp-tests-cache == 'true' }}
+      shell: bash
+      env:
+        WP_VERSION: ${{ inputs.wp-version }}
+      run: |
+        set -uo pipefail
+        version=''
+        if [ "$WP_VERSION" = 'latest' ]; then
+          version=$(curl -fsSL --retry 3 https://api.wordpress.org/core/version-check/1.7/ | grep -oE '"version":"[^"]*' | head -n 1 | sed 's/"version":"//' || true)
+        elif [[ "$WP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          version="$WP_VERSION"
+        elif [[ "$WP_VERSION" =~ ^[0-9]+\.[0-9]+$ ]]; then
+          version="$WP_VERSION-$(date -u +%G-%V)"
+        fi
+        echo "key=$version" >> "$GITHUB_OUTPUT"
+        echo "WordPress cache key: ${version:-none (not cached)}"
+
+    - name: Cache WordPress and the test suite
+      if: ${{ steps.wp-version.outputs.key != '' }}
+      uses: actions/cache@v6
+      with:
+        path: |
+          /tmp/wordpress
+          /tmp/wordpress-tests-lib
+        key: wp-tests-${{ runner.os }}-${{ steps.wp-version.outputs.key }}
 
     - name: Install WordPress and its test suite
       if: ${{ inputs.wp-tests == 'true' }}
@@ -110,9 +187,12 @@ runs:
         DB_NAME: ${{ inputs.db-name }}
         DB_PASS: ${{ inputs.db-pass }}
         DB_USER: ${{ inputs.db-user }}
-        SKIP_DB_CREATE: ${{ inputs.wp-tests-skip-db-create }}
+        SKIP_DB_CREATE: ${{ inputs.mysql == 'true' && 'false' || inputs.wp-tests-skip-db-create }}
         WP_VERSION: ${{ inputs.wp-version }}
-      run: bash "$GITHUB_ACTION_PATH/../../bin/install-wp-tests.sh" "$DB_NAME" "$DB_USER" "$DB_PASS" "$DB_HOST" "$WP_VERSION" "$SKIP_DB_CREATE"
+      run: |
+        # A cached suite keeps the last run's wp-tests-config.php, with that run's database host: write a new one.
+        rm -f /tmp/wordpress-tests-lib/wp-tests-config.php
+        bash "$GITHUB_ACTION_PATH/../../bin/install-wp-tests.sh" "$DB_NAME" "$DB_USER" "$DB_PASS" "$DB_HOST" "$WP_VERSION" "$SKIP_DB_CREATE"
 
     # The files this PR (or push) changed, minus deletions, space-separated in `all`.
     # 1. Pull requests: the PR's own file list, the same as its "Files changed" tab, so it doesn't matter how far the

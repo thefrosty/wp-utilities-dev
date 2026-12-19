@@ -45,6 +45,31 @@ jobs:
           done
 
 
+  ci-setup:
+    name: CI setup action
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up PHP, the runner's MySQL and the WordPress test suite
+        uses: ./actions/ci-setup
+        with:
+          extensions: 'curl, mysql, mysqli, zip'
+          extensions-cache-key: ci-setup-8.4
+          mysql: 'true'
+          php-version: '8.4'
+          token: ${{ secrets.GITHUB_TOKEN }}
+          wp-tests: 'true'
+
+      - name: WordPress, the suite, a fresh config and the database are in place
+        run: |
+          set -euo pipefail
+          test -f /tmp/wordpress/wp-settings.php
+          test -f /tmp/wordpress-tests-lib/includes/functions.php
+          grep -q "'127.0.0.1'" /tmp/wordpress-tests-lib/wp-tests-config.php
+          mysql --host=127.0.0.1 --user=root --password=root --execute='USE wordpress_test; SELECT VERSION();'
+
   deploy:
     name: Deploy action
     runs-on: ubuntu-latest

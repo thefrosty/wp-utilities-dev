@@ -28,7 +28,9 @@ and the README.
 - `bin/install-wp-tests.sh` - Installs WordPress and its PHPUnit test suite (from wp-cli's scaffold).
 - `bin/create-all-branches.sh` - In CI, creates local tracking branches for every remote branch.
 - `actions/<name>/action.yml` - Composite GitHub Actions, used as `thefrosty/wp-utilities-dev/actions/<name>@main`.
-  `actions/ci-setup` (PHP + Composer setup and the changed-files list) moved here from `thefrosty/ci-setup`. Its
+  `actions/ci-setup` (PHP + Composer setup and the changed-files list) moved here from `thefrosty/ci-setup`. It caches
+  Composer's cache directory and, with `wp-tests`, WordPress and the test suite (keyed on the released version), and
+  `mysql: 'true'` starts the runner's own MySQL instead of a service container; CI's `ci-setup` job runs it that way. Its
   changed files come from the PR's file list (`gh api .../pulls/N/files`), falling back to `compare/base...head`;
   `actions/playwright` runs a project's Playwright suite and uploads the report; `actions/typos` wraps
   `crate-ci/typos`, pinned only here so Dependabot updates it in one place (this repo's own `typos.yml` uses it).
