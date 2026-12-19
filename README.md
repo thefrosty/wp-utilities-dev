@@ -57,7 +57,7 @@ Composite actions for CI, used straight from this repository (no Composer instal
 
 | Action | What it does |
 |---|---|
-| `thefrosty/wp-utilities-dev/actions/ci-setup@main` | Checks out the repo, sets up PHP (with cached extensions) and Composer, runs `composer update`, and outputs the changed files as `files`. Formerly [`thefrosty/ci-setup`](https://github.com/thefrosty/ci-setup), which is deprecated. |
+| `thefrosty/wp-utilities-dev/actions/ci-setup@main` | Checks out the repo, sets up PHP (with cached extensions) and Composer (with a cached download cache), runs `composer update`, and outputs the changed files as `files`. Optionally starts the runner's MySQL and installs the WordPress test suite (cached). Formerly [`thefrosty/ci-setup`](https://github.com/thefrosty/ci-setup), which is deprecated. |
 | `thefrosty/wp-utilities-dev/actions/playwright@main` | Runs a project's Playwright suite and uploads the report (see [Browser tests action](#browser-tests-action)). |
 | `thefrosty/wp-utilities-dev/actions/typos@main` | Spell-checks the repository with [crate-ci/typos](https://github.com/crate-ci/typos), using the project's `_typos.toml`. `crate-ci/typos` is pinned only here, so Dependabot updates it in one place. |
 | `thefrosty/wp-utilities-dev/actions/spinupwp-nginx@main` | Deploys a repository's Nginx include files to a [SpinupWP](https://spinupwp.com) site, then tests and reloads Nginx (see [SpinupWP Nginx includes](#spinupwp-nginx-includes)). |
@@ -112,9 +112,54 @@ For a PHPUnit job, `wp-tests: 'true'` also installs WordPress and its PHPUnit te
 | `wp-version` | `'latest'` | `latest`, `trunk`, `nightly` or a version number. |
 | `db-host` | `'127.0.0.1'` | The test database host, with the MySQL service's mapped port. |
 | `db-name` / `db-user` / `db-pass` | `wordpress_test` / `root` / `root` | The test database login. |
-| `wp-tests-skip-db-create` | `'true'` | Leave it on when the MySQL service creates the database (`MYSQL_DATABASE`). |
+| `wp-tests-skip-db-create` | `'true'` | Leave it on when the MySQL service creates the database (`MYSQL_DATABASE`). Ignored with `mysql: 'true'`, which creates it. |
+| `wp-tests-cache` | `'true'` | Cache WordPress and the suite, keyed on the released version (`latest` is looked up; an `x.y` version is refreshed weekly; `trunk` and `nightly` aren't cached). |
+| `mysql` | `'false'` | `'true'` starts the runner's own MySQL in place of a service container (see [Faster PHPUnit jobs](#faster-phpunit-jobs)). |
+| `composer-cache` | `'true'` | Cache Composer's downloads and package metadata, keyed on `composer.json` and `composer.lock`. |
 
-WordPress goes to `/tmp/wordpress` and the suite to `/tmp/wordpress-tests-lib`, the script's defaults.
+WordPress goes to `/tmp/wordpress` and the suite to `/tmp/wordpress-tests-lib`, the script's defaults. Each run writes
+a new `wp-tests-config.php`, so a cached suite never keeps an old run's database host.
+
+#### Faster PHPUnit jobs
+
+A MySQL service container is pulled and health-checked before the job's first step, which is often the slowest part
+of a PHPUnit job (30 to 50 seconds). GitHub's Ubuntu runners already have MySQL installed and stopped (8.4 on
+`ubuntu-latest`, user `root`, password `root`), and `mysql: 'true'` starts it in a few seconds. Drop the job's
+`services:` block and its `db-host` port:
+
+```yaml
+- name: Setup
+  id: ci-setup
+  uses: thefrosty/wp-utilities-dev/actions/ci-setup@main
+  with:
+    extensions: 'curl, mysql, mysqli, zip'
+    extensions-cache-key: run-phpunit-${{ matrix.wp-version }}-${{ matrix.php-version }}
+    mysql: 'true'
+    php-version: ${{ matrix.php-version }}
+    token: ${{ secrets.GITHUB_TOKEN }}
+    tools: 'composer, phpunit:11'
+    wp-tests: 'true'
+    wp-version: ${{ matrix.wp-version }}
+```
+
+To test against a MySQL version the runner doesn't have, keep the service, and shorten its health check so the job
+starts as soon as MySQL is up: `--health-cmd="mysqladmin ping" --health-interval=2s --health-timeout=5s
+--health-retries=30`.
+
+**Caches need a run on the default branch.** GitHub only lets a pull request restore caches saved by its own earlier
+runs or by its base branch. A workflow that runs on `pull_request` alone never saves anything on the base branch, so
+every new pull request starts with cold caches (extensions, Composer and WordPress all download again). Run the CI
+workflow on pushes to the default branch too, so each merge refreshes the caches every new pull request starts from:
+
+```yaml
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+```
+
+A run cancelled by `concurrency: cancel-in-progress` saves no caches either, so a pull request's caches come from its
+last run that finished.
 
 The `files` output lists the files a pull request (or push) changed, space-separated, leaving out deleted files:
 
