@@ -32,6 +32,15 @@ jobs:
             bash -n "$f" && echo "ok: $f"
           done
 
+      - name: Coverage check passes, fails and reports a missing file
+        run: |
+          php -l bin/clover-results.php
+          clover="$RUNNER_TEMP/clover.xml"
+          echo '<coverage><project><metrics statements="10" coveredstatements="9" methods="2" coveredmethods="1"/></project></coverage>' > "$clover"
+          bin/clover-results.php "$clover" 90
+          if bin/clover-results.php "$clover" 91; then exit 1; fi
+          if bin/clover-results.php missing.xml 90; then exit 1; fi
+
       - name: Composite actions parse and declare a composite run
         run: |
           for f in actions/*/action.yml; do
