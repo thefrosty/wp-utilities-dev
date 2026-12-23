@@ -42,6 +42,29 @@ fi
 
 export BIN_DIR
 
+# Prints the PHPCompatibility "testVersion" argument for PHPCS and PHPCBF.
+# A project's ruleset knows the lowest PHP version it supports, and "--runtime-set" would override it, so this prints
+# nothing when the ruleset sets "testVersion". Otherwise it's PHP_VERSION and later.
+# $@: The arguments passed to PHPCS, to find the ruleset ("--standard=", else the files PHPCS looks for).
+function get_test_version_args() {
+  local arg ruleset
+  local rulesets=(.phpcs.xml phpcs.xml .phpcs.xml.dist phpcs.xml.dist)
+
+  for arg in "$@"; do
+    if [[ ${arg} == --standard=* ]]; then
+      IFS=',' read -ra rulesets <<< "${arg#*=}"
+    fi
+  done
+
+  for ruleset in "${rulesets[@]}"; do
+    if [[ -f ${ruleset} ]] && grep -Eq '<config[^>]+name="testVersion"' "${ruleset}"; then
+      return 0
+    fi
+  done
+
+  echo "--runtime-set testVersion ${PHP_VERSION}-"
+}
+
 function get_branch() {
   echo "${GITHUB_BASE_REF:=develop}"
 }

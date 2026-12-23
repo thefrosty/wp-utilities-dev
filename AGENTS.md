@@ -18,7 +18,7 @@ and the README.
 - `bin/functions.sh` - Sourced by every script. Works out the default branch, the list of changed files
   (`commitFiles`, or `CHANGED_FILES` when set) and `BIN_DIR`, and provides `source_bin_file` (runs a tool from the
   project's `./vendor/bin` first, then from this package).
-- `bin/phpcs.sh` / `bin/phpcbf.sh` - PHPCS / PHPCBF on changed `.php` files (PHPCompatibility `testVersion` from `PHP_VERSION`, default `8.4`).
+- `bin/phpcs.sh` / `bin/phpcbf.sh` - PHPCS / PHPCBF on changed `.php` files (PHPCompatibility `testVersion` from the project's ruleset, else `PHP_VERSION`, default `8.4`).
 - `bin/phpstan.sh` / `bin/psalm.sh` - Static analysis on changed PHP files, excluding `tests/`.
 - `bin/eslint.sh` - Lints changed `.js`/`.jsx`/`.mjs`/`.cjs` files. Picks the linter in this order: `JS_LINTER=eslint|standard`;
   ESLint (`npx --no-install eslint --no-warn-ignored`) when the project has an `eslint.config.{js,mjs,cjs,ts,mts,cts}`,
