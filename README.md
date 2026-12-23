@@ -28,7 +28,7 @@ Composer links each script into your `vendor/bin` directory.
 
 The PHP, JS and CSS scripts only lint files changed against the default branch (`develop` unless `--default-branch=…`
 is passed). Set `CHANGED_FILES` to a space-separated list to lint exactly those files instead, and `PHP_VERSION`
-(default `8.4`) for the PHPCompatibility `testVersion`. Each one calls the tool from `./vendor/bin` first.
+(default `8.4`) for the PHPCompatibility `testVersion` when your ruleset doesn't set one. Each one calls the tool from `./vendor/bin` first.
 
 ### `eslint.sh`: ESLint (neostandard) or standard
 
