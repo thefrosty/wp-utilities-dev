@@ -9,7 +9,7 @@ and the plugins, packages and sites built on it. Projects install it as a `requi
 Composer links each script into the project's `vendor/bin/`. The scripts used to live in wp-utilities' `bin/`
 directory and moved here so they stay out of production installs.
 
-There's no PHP library code and no PHPUnit suite: the package is the Bash scripts in `bin/`, the composite GitHub Actions in
+There's no PHP library code and no PHPUnit suite: the package is the scripts in `bin/`, the composite GitHub Actions in
 `actions/`, the shared Playwright module in `e2e/` (with `package.json`, installed from GitHub by npm), `composer.json`
 and the README.
 
@@ -23,6 +23,8 @@ and the README.
 - `bin/eslint.sh` - Lints changed `.js`/`.jsx`/`.mjs`/`.cjs` files. Picks the linter in this order: `JS_LINTER=eslint|standard`;
   ESLint (`npx --no-install eslint --no-warn-ignored`) when the project has an `eslint.config.{js,mjs,cjs,ts,mts,cts}`,
   which is how neostandard runs; otherwise `npx standard`.
+- `bin/clover-results.php` - Fails when the line coverage in a Clover report is below a minimum percentage. Replaces the
+  `tests/clover-results.php` copies in the projects.
 - `bin/stylelint.sh` - Lints changed `.css`/`.scss` files with the project's own Stylelint and config
   (`npx --no-install stylelint --allow-empty-input`).
 - `bin/install-wp-tests.sh` - Installs WordPress and its PHPUnit test suite (from wp-cli's scaffold).
@@ -57,7 +59,7 @@ and the README.
 ## Conventions
 
 - Every script in `bin/` must be listed in `composer.json`'s `"bin"` array and be executable (`chmod +x`); CI checks both.
-- Scripts start with `#!/usr/bin/env bash`, `set -e`, and source `functions.sh` via `"$(dirname "$0")/functions.sh"`.
+- Bash scripts start with `#!/usr/bin/env bash`, `set -e`, and source `functions.sh` via `"$(dirname "$0")/functions.sh"`.
 - The lint scripts only check files changed against the default branch (`develop` unless `--default-branch=…`), and
   exit 0 with a message when there's nothing to check.
 - Behaviour changes must stay backward compatible for projects already using the scripts (add opt-in detection or

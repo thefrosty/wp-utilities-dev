@@ -16,6 +16,7 @@ Composer links each script into your `vendor/bin` directory.
 
 | Script | What it does |
 |---|---|
+| `clover-results.php` | Fails when the line coverage in a Clover report is below a minimum: `clover-results.php tests/clover.xml 90`. |
 | `create-all-branches.sh` | In CI, fetches and creates local tracking branches for every remote branch. |
 | `eslint.sh` | Lints changed JS files (`.js`, `.jsx`, `.mjs`, `.cjs`) with ESLint or standard (see below). |
 | `install-wp-tests.sh` | Installs WordPress and the WordPress PHPUnit test suite: WP-CLI's current scaffold template, which downloads from GitHub, no Subversion needed. |

@@ -19,6 +19,7 @@
     "ci"
   ],
   "bin": [
+    "bin/clover-results.php",
     "bin/create-all-branches.sh",
     "bin/eslint.sh",
     "bin/install-wp-tests.sh",
