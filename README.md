@@ -267,7 +267,7 @@ the inputs and troubleshooting.
 
 `actions/deploy` deploys a project to a server you can SSH into:
 
-1. It syncs the workspace with `rsync --delete-after`, so a file removed from the project is removed from the server.
+1. It syncs the workspace with `rsync --delay-updates --delete-after`. Changed files are all uploaded first, then moved into place together, so a request during a deploy hardly ever meets a mix of old and new code. An upload that's cut off changes nothing live; the next deploy clears the `.~tmp~` folders it leaves. A file removed from the project is removed from the server.
 2. It runs `composer install` in the project's directory on the server. `/vendor/` is left out of the sync, so Composer manages it there and removes packages that are no longer in `composer.lock`.
 3. It runs any `post-deploy` commands.
 

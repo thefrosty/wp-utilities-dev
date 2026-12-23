@@ -124,7 +124,9 @@ runs:
         echo "Filter rules:"
         sed 's/^/  /' "$rules"
 
-        rsync_args=(-az --delete-after --itemize-changes --filter="merge ${rules}" -e "$ssh_cmd")
+        # Changed files are all uploaded first, then moved into place together, so a request during a deploy hardly
+        # ever meets a mix of old and new code, and an upload that's cut off changes nothing.
+        rsync_args=(-az --delay-updates --delete-after --itemize-changes --filter="merge ${rules}" -e "$ssh_cmd")
         if [ "$DRY_RUN" == 'true' ]; then
           rsync_args+=(--dry-run)
           echo "::notice::Dry run: nothing is changed on the server."

@@ -138,6 +138,7 @@ jobs:
           cd /tmp/deploy-test/site
           test -f app/index.php || { echo "::error::the new file wasn't sent"; exit 1; }
           test ! -e app/old.php || { echo "::error::the removed file wasn't deleted"; exit 1; }
+          test -z "$(find . -name '.~tmp~')" || { echo "::error::--delay-updates left its upload folders"; exit 1; }
           test -f .env || { echo "::error::.env was deleted"; exit 1; }
           test -f uploads/photo.jpg || { echo "::error::uploads were deleted"; exit 1; }
           test -f vendor/autoload.php || { echo "::error::composer install didn't run"; exit 1; }
