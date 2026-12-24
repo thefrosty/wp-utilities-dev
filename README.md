@@ -23,6 +23,7 @@ Composer links each script into your `vendor/bin` directory.
 | `phpcbf.sh` | Runs `phpcbf` on the PHP files changed against the default branch. |
 | `phpcs.sh` | Runs `phpcs` on the PHP files changed against the default branch. |
 | `phpstan.sh` | Runs `phpstan analyze` on changed PHP files (excluding `tests/`). |
+| `plugin-zip.sh` | Builds a plugin's installable zip with its production Composer dependencies (see [Publish a plugin](#publish-a-plugin)). |
 | `psalm.sh` | Runs `psalm` on changed PHP files (excluding `tests/`). |
 | `stylelint.sh` | Runs the project's Stylelint (`npx --no-install stylelint`) on changed `.css`/`.scss` files. |
 
@@ -60,6 +61,7 @@ Composite actions for CI, used straight from this repository (no Composer instal
 |---|---|
 | `thefrosty/wp-utilities-dev/actions/ci-setup@main` | Checks out the repo, sets up PHP (with cached extensions) and Composer (with a cached download cache), runs `composer update`, and outputs the changed files as `files`. Optionally starts the runner's MySQL and installs the WordPress test suite (cached). Formerly [`thefrosty/ci-setup`](https://github.com/thefrosty/ci-setup), which is deprecated. |
 | `thefrosty/wp-utilities-dev/actions/playwright@main` | Runs a project's Playwright suite and uploads the report (see [Browser tests action](#browser-tests-action)). |
+| `thefrosty/wp-utilities-dev/actions/publish-plugin@main` | Builds a plugin's installable zip and attaches it to the GitHub release (see [Publish a plugin](#publish-a-plugin)). |
 | `thefrosty/wp-utilities-dev/actions/typos@main` | Spell-checks the repository with [crate-ci/typos](https://github.com/crate-ci/typos), using the project's `_typos.toml`. `crate-ci/typos` is pinned only here, so Dependabot updates it in one place. |
 | `thefrosty/wp-utilities-dev/actions/spinupwp-nginx@main` | Deploys a repository's Nginx include files to a [SpinupWP](https://spinupwp.com) site, then tests and reloads Nginx (see [SpinupWP Nginx includes](#spinupwp-nginx-includes)). |
 | `thefrosty/wp-utilities-dev/actions/deploy@main` | Syncs a project to a server with `rsync --delete`, then runs `composer install` there (see [Deploy over SSH](#deploy-over-ssh)). |
@@ -169,6 +171,82 @@ The `files` output lists the files a pull request (or push) changed, space-separ
   (`permissions:` in the workflow).
 - **Fallback:** when that list can't be read (e.g. only `contents: read`), and for pushes, it compares
   `base...head` from the merge base (up to 300 files) and logs a notice saying so.
+
+### Publish a plugin
+
+`thefrosty/wp-utilities-dev/actions/publish-plugin@main` builds a plugin's installable zip when a release is published,
+and attaches it to the release:
+
+```yaml
+name: Publish
+
+on:
+  release:
+    types: [ published ]
+  # Builds the zip as a workflow artifact, without a release.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: Build the zip and attach it to the release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: thefrosty/wp-utilities-dev/actions/publish-plugin@main
+```
+
+The zip has:
+
+- **One directory with the plugin's name.** Without it, WordPress 7.1.4 and later give the plugin's folder a random name
+  (`my-plugin-Q55G5BusYer3XBft`), so every upload is installed as another copy of the plugin. Earlier versions named it
+  after the zip file.
+- **The files Composer installs:** the last commit without what `.gitattributes` marks as `export-ignore`. Add a
+  development file there to keep it out of both.
+- **The production Composer dependencies.** They're installed in a temporary directory, so `composer.json` can be
+  `export-ignore`d and the project's own `vendor/` doesn't change.
+
+Even if `.gitattributes` doesn't have them, it leaves out:
+
+- every hidden file and directory, also in dependencies: `.claude`, `.env`, `.git`, `.github`, `.idea` and so on;
+- `*.dist`, `*.neon`, `*.xml` and `auth.json`, also in dependencies;
+- `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `composer.json`, `composer.lock`, `package.json` and `package-lock.json` in the
+  plugin's root directory.
+
+To ship one of them anyway, name it in `include`: `assets/.htaccess`, for example. An included directory still loses the
+hidden files in it. `.env`, `.git`, `.netrc`, `.npmrc` and `auth.json` are always refused, because they can have
+credentials or the project's history.
+
+| Input | Default | |
+|---|---|---|
+| `slug` | the repository's name | Name of the zip file and of the directory in it. This is the plugin's directory on a site, so don't change it for a released plugin. |
+| `php-version` | `'8.4'` | PHP version that Composer resolves the dependencies for. |
+| `include` | | Files or directories that aren't in Git, one per line, such as what an npm build step made, or that the zip would leave out. |
+| `exclude` | | Files or directories to leave out that `.gitattributes` can't, one per line, such as a dependency's data. |
+| `check-version` | `'true'` | Fail a release when its tag isn't the version in the plugin's header (a leading `v` is fine). With another version, sites are offered the same update again after they install it. |
+| `versioned-copy` | `'false'` | Also attach `<slug>-<version>.zip`, for [Git Updater](https://git-updater.com). |
+| `working-directory` | `'.'` | The plugin's root directory. |
+| `token` | the workflow's token | For Composer's GitHub downloads, and to attach the zip. |
+
+Outputs: `file` (the zip's path) and `version` (from the plugin's header).
+
+A plugin with a build step runs it before the action:
+
+```yaml
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install && npm run build
+      - uses: thefrosty/wp-utilities-dev/actions/publish-plugin@main
+        with:
+          include: build
+```
+
+To build the same zip on your computer, from the last commit, run `./vendor/bin/plugin-zip.sh` in the plugin's
+directory. It writes `build/<directory name>.zip`; `--help` lists the options.
 
 ### Typos
 

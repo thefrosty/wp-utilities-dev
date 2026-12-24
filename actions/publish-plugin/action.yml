@@ -1,0 +1,102 @@
+name: Publish plugin
+description: "Builds a WordPress plugin's installable zip with its production Composer dependencies, and attaches it to the release"
+
+# The calling workflow checks out the project first, and runs any build steps of its own (such as npm). When it runs for
+# a release, it needs `permissions: contents: write`. For any other event the zip is only a workflow artifact.
+inputs:
+  slug:
+    default: ${{ github.event.repository.name }}
+    description: 'Name of the zip file and of the directory in it: the plugin''s directory on a site'
+    required: false
+  php-version:
+    default: '8.4'
+    description: 'PHP version that Composer resolves the dependencies for'
+    required: false
+  include:
+    default: ''
+    description: 'Files or directories that aren''t in Git, such as a build step''s output, or that the zip would leave out, one per line'
+    required: false
+  exclude:
+    default: ''
+    description: 'Files or directories to leave out that .gitattributes can''t, such as a dependency''s data, one per line'
+    required: false
+  check-version:
+    default: 'true'
+    description: 'Fail a release when its tag isn''t the version in the plugin''s header'
+    required: false
+  versioned-copy:
+    default: 'false'
+    description: 'Also attach <slug>-<version>.zip, for Git Updater'
+    required: false
+  working-directory:
+    default: '.'
+    description: 'The plugin''s root directory'
+    required: false
+  token:
+    default: ${{ github.token }}
+    description: 'Token for Composer''s GitHub downloads and to attach the zip to the release'
+    required: false
+
+outputs:
+  file:
+    description: 'Path of the zip file'
+    value: ${{ steps.build.outputs.file }}
+  version:
+    description: 'Version from the plugin''s header'
+    value: ${{ steps.build.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup PHP
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: ${{ inputs.php-version }}
+        coverage: none
+        tools: composer:v2
+      env:
+        COMPOSER_TOKEN: ${{ inputs.token }}
+
+    - name: Build the zip
+      id: build
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        EXCLUDE: ${{ inputs.exclude }}
+        INCLUDE: ${{ inputs.include }}
+        OUTPUT: ${{ runner.temp }}/plugin-zip
+        SLUG: ${{ inputs.slug }}
+        VERSION: ${{ github.event_name == 'release' && inputs.check-version == 'true' && github.event.release.tag_name || '' }}
+        VERSIONED_COPY: ${{ inputs.versioned-copy }}
+      run: |
+        set -euo pipefail
+        arguments=("--slug=$SLUG" "--output=$OUTPUT" "--version=$VERSION")
+        [ "$VERSIONED_COPY" != 'true' ] || arguments+=(--versioned-copy)
+
+        while read -r path; do
+          [ -z "$path" ] || arguments+=("--include=$path")
+        done <<< "$INCLUDE"
+
+        while read -r path; do
+          [ -z "$path" ] || arguments+=("--exclude=$path")
+        done <<< "$EXCLUDE"
+
+        # Only this plugin's zips, in case a job builds more than one.
+        rm -rf "$OUTPUT"
+        "$GITHUB_ACTION_PATH/../../bin/plugin-zip.sh" "${arguments[@]}"
+        echo "file=$OUTPUT/$SLUG.zip" >> "$GITHUB_OUTPUT"
+      shell: bash
+
+    - name: Upload the zip as an artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.slug }}
+        path: ${{ steps.build.outputs.file }}
+        if-no-files-found: error
+
+    - name: Attach the zip to the release
+      if: github.event_name == 'release'
+      uses: softprops/action-gh-release@v3
+      with:
+        fail_on_unmatched_files: true
+        files: ${{ runner.temp }}/plugin-zip/*.zip
+        token: ${{ inputs.token }}

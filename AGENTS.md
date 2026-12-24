@@ -20,6 +20,10 @@ and the README.
   project's `./vendor/bin` first, then from this package).
 - `bin/phpcs.sh` / `bin/phpcbf.sh` - PHPCS / PHPCBF on changed `.php` files (PHPCompatibility `testVersion` from the project's ruleset, else `PHP_VERSION`, default `8.4`).
 - `bin/phpstan.sh` / `bin/psalm.sh` - Static analysis on changed PHP files, excluding `tests/`.
+- `bin/plugin-zip.sh` - Builds a plugin's installable zip: the last commit's files (without `export-ignore`d ones) and the
+  production Composer dependencies, in a directory named after the plugin. It works in a temporary directory, so it
+  never changes the project's files. It has options in place of the changed-files list, so it doesn't source
+  `functions.sh`.
 - `bin/eslint.sh` - Lints changed `.js`/`.jsx`/`.mjs`/`.cjs` files. Picks the linter in this order: `JS_LINTER=eslint|standard`;
   ESLint (`npx --no-install eslint --no-warn-ignored`) when the project has an `eslint.config.{js,mjs,cjs,ts,mts,cts}`,
   which is how neostandard runs; otherwise `npx standard`.
@@ -36,6 +40,9 @@ and the README.
   changed files come from the PR's file list (`gh api .../pulls/N/files`), falling back to `compare/base...head`;
   `actions/playwright` runs a project's Playwright suite and uploads the report; `actions/typos` wraps
   `crate-ci/typos`, pinned only here so Dependabot updates it in one place (this repo's own `typos.yml` uses it).
+  `actions/publish-plugin` runs `bin/plugin-zip.sh` and attaches the zip to the release. CI's `publish-plugin` job builds
+  an example plugin with it. Plugins' release zips depend on it, so compare a few plugins' zips before and after a
+  change.
   `actions/spinupwp-nginx` installs a project's `.spinupwp/nginx/{before,server,location,after}/*.conf` into a SpinupWP
   site's Nginx include directories as a sudo user (only files with its `deploy-` prefix), then runs `nginx -t` and
   reloads, restoring the previous files if the test fails; `apply.sh` is the script it runs on the server with sudo.
@@ -59,7 +66,8 @@ and the README.
 ## Conventions
 
 - Every script in `bin/` must be listed in `composer.json`'s `"bin"` array and be executable (`chmod +x`); CI checks both.
-- Bash scripts start with `#!/usr/bin/env bash`, `set -e`, and source `functions.sh` via `"$(dirname "$0")/functions.sh"`.
+- Bash scripts start with `#!/usr/bin/env bash`, `set -e`, and source `functions.sh` via `"$(dirname "$0")/functions.sh"`,
+  if they need the changed files.
 - The lint scripts only check files changed against the default branch (`develop` unless `--default-branch=…`), and
   exit 0 with a message when there's nothing to check.
 - Behaviour changes must stay backward compatible for projects already using the scripts (add opt-in detection or
