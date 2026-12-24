@@ -60,6 +60,71 @@ jobs:
             test -x "$f" || { echo "::error::$f is missing or not executable"; exit 1; }
           done
 
+  publish-plugin:
+    name: Publish plugin action
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Make a plugin with a dependency, development files and a build step's output
+        run: |
+          mkdir -p /tmp/plugin-test/{build,data,docs,src,tests} && cd /tmp/plugin-test
+          printf '<?php\n/**\n * Plugin Name: Example\n * Version: 1.2.3\n */\n' > example.php
+          echo '{"name": "test/example", "require": {"psr/log": "^3.0"}, "require-dev": {"psr/clock": "^1.0"}}' > composer.json
+          printf '/build\n/vendor\n' > .gitignore
+          printf '/docs export-ignore\n/tests export-ignore\ncomposer.json export-ignore\n' > .gitattributes
+          touch AGENTS.md README.md phpunit.xml data/large.json docs/notes.md src/Example.php tests/ExampleTest.php
+          touch build/index.js build/not-included.js
+          git init --quiet && git add . && git -c user.name=CI -c user.email=ci@example.com commit --quiet -m 'Example'
+          echo 'not committed' > src/Draft.php
+
+      - name: Build the zip
+        id: zip
+        uses: ./actions/publish-plugin
+        with:
+          slug: example
+          include: |
+            build/index.js
+          exclude: |
+            data
+            vendor/psr/log/README.md
+          versioned-copy: 'true'
+          working-directory: /tmp/plugin-test
+
+      - name: The zip has one directory, with only what a site needs
+        env:
+          FILE: ${{ steps.zip.outputs.file }}
+          VERSION: ${{ steps.zip.outputs.version }}
+        run: |
+          test "$VERSION" = 1.2.3
+          cmp "$FILE" "${FILE%.zip}-1.2.3.zip"
+          unzip -q "$FILE" -d /tmp/plugin-installed && cd /tmp/plugin-installed
+          test "$(ls -A)" = example
+          diff <(cd example && find . -type f -not -path './vendor/*' | sort) - <<'FILES'
+          ./README.md
+          ./build/index.js
+          ./example.php
+          ./src/Example.php
+          FILES
+          php -r 'require "example/vendor/autoload.php"; exit(interface_exists("Psr\Log\LoggerInterface") ? 0 : 1);'
+          test ! -e example/vendor/psr/clock || { echo "::error::a dev dependency is in the zip"; exit 1; }
+          test ! -e example/vendor/psr/log/README.md || { echo "::error::an excluded file is in the zip"; exit 1; }
+          test ! -e /tmp/plugin-test/vendor || { echo "::error::the project's vendor directory changed"; exit 1; }
+
+      - name: Wrong versions, missing files and paths outside the plugin are refused
+        run: |
+          cd /tmp/plugin-test
+          script="$GITHUB_WORKSPACE/bin/plugin-zip.sh"
+          "$script" --slug=example --output=/tmp/zips --version=v1.2.3
+          for argument in --version=1.2.4 --include=dist --include=../plugin-test --exclude=/tmp --slug=../example --unknown; do
+            # Without GITHUB_ACTIONS, the script's expected errors don't become annotations.
+            if GITHUB_ACTIONS='' "$script" --slug=example --output=/tmp/refused "$argument"; then
+              echo "::error::$argument was accepted"
+              exit 1
+            fi
+          done
+          test ! -e /tmp/refused
 
   ci-setup:
     name: CI setup action
