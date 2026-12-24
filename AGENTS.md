@@ -44,8 +44,8 @@ and the README.
   an example plugin with it. Plugins' release zips depend on it, so compare a few plugins' zips before and after a
   change.
   `actions/edd-release` (`edd-release.sh`) sends a release to a store's EDD download REST route (`POST
-  /wp-json/<route>/<download-id>`, Application Password auth, `multipart/form-data`): version, last updated date, the
-  release notes as HTML (GitHub's Markdown API), the plugin header's requirements, and the file as a link to the release
+  /wp-json/<route>/<download-id>`, Application Password auth, `multipart/form-data`): version, last updated date, the repository and
+  release URL, the release notes as HTML (GitHub's Markdown API), the plugin header's requirements, and the file as a link to the release
   asset, an uploaded zip, or nothing. The README documents the fields, which the stores implement: keep them backward
   compatible. CI's `edd-release` job runs it against a PHP built-in server that records the request.
   `actions/spinupwp-nginx` installs a project's `.spinupwp/nginx/{before,server,location,after}/*.conf` into a SpinupWP

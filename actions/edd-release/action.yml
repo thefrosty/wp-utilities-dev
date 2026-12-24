@@ -97,5 +97,6 @@ runs:
         SERVER_URL: ${{ github.server_url }}
         TAG: ${{ github.event.release.tag_name || github.ref_name }}
         PUBLISHED_AT: ${{ github.event.release.published_at }}
+        RELEASE_URL: ${{ github.event.release.html_url }}
       run: bash "$GITHUB_ACTION_PATH/edd-release.sh"
       shell: bash

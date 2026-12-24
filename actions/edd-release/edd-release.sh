@@ -25,6 +25,12 @@ fi
 # Text fields go in with --form-string, so a value starting with @ or < isn't read as a file name.
 fields=(--form-string "version=${version}" --form-string "last_updated=${last_updated}")
 
+# Where the release came from, for the store's records (an activity log, for example).
+fields+=(--form-string "repository=${REPOSITORY}")
+if [ -n "${RELEASE_URL:-}" ]; then
+  fields+=(--form-string "release_url=${RELEASE_URL}")
+fi
+
 if [ -n "${CHANGELOG:-}" ]; then
   # EDD Software Licensing shows the changelog as HTML: GitHub renders the Markdown the way the release page does.
   changelog=$(gh api markdown -f text="$CHANGELOG" -f mode=gfm -f context="$REPOSITORY") ||
