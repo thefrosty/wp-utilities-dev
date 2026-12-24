@@ -225,6 +225,7 @@ credentials or the project's history.
 | `php-version` | `'8.4'` | PHP version that Composer resolves the dependencies for. |
 | `include` | | Files or directories that aren't in Git, one per line, such as what an npm build step made, or that the zip would leave out. |
 | `exclude` | | Files or directories to leave out that `.gitattributes` can't, one per line, such as a dependency's data. |
+| `without` | | Required Composer packages to leave out, one per line, because sites have them as a plugin of their own (see below). |
 | `check-version` | `'true'` | Fail a release when its tag isn't the version in the plugin's header (a leading `v` is fine). With another version, sites are offered the same update again after they install it. |
 | `versioned-copy` | `'false'` | Also attach `<slug>-<version>.zip`, for [Git Updater](https://git-updater.com). |
 | `working-directory` | `'.'` | The plugin's root directory. |
@@ -243,6 +244,16 @@ A plugin with a build step runs it before the action:
       - uses: thefrosty/wp-utilities-dev/actions/publish-plugin@main
         with:
           include: build
+```
+
+A plugin that extends another one can require it in `composer.json`, so that Composer installs both and checks the
+version. The zip must not have a second copy of that plugin, so leave it out with `without`, and use WordPress'
+`Requires Plugins` header for sites that install the zip:
+
+```yaml
+      - uses: thefrosty/wp-utilities-dev/actions/publish-plugin@main
+        with:
+          without: thefrosty/satispress
 ```
 
 To build the same zip on your computer, from the last commit, run `./vendor/bin/plugin-zip.sh` in the plugin's

@@ -22,6 +22,8 @@ Run it from the plugin's root directory.
   --include=PATH     A file or directory that isn't in Git, such as a build step's output, or a development file that
                      the zip leaves out, such as assets/.htaccess. Repeatable.
   --exclude=PATH     A file or directory to leave out, such as vendor/acme/package/docs. Repeatable.
+  --without=PACKAGE  A required Composer package to leave out, with its dependencies, because sites have it as a plugin of
+                     its own, such as the plugin that this one extends. Repeatable.
   --version=VERSION  Fail unless the plugin's Version header is this version. A leading "v" is ignored.
   --versioned-copy   Also write NAME-VERSION.zip, for Git Updater.
 USAGE
@@ -54,6 +56,20 @@ function check_include() {
   esac
 }
 
+# Takes a package out of the staged composer.json, and out of composer.lock if there is one.
+function remove_package() {
+  if ! php -r 'exit(isset(json_decode(file_get_contents($argv[1]), true)["require"][$argv[2]]) ? 0 : 1);' \
+    "$PLUGIN/composer.json" "$1"; then
+    error "composer.json doesn't require '$1'."
+  fi
+
+  if [[ -f "$PLUGIN/composer.lock" ]]; then
+    composer remove "$1" --working-dir="$PLUGIN" --no-install --no-interaction --no-progress
+  else
+    composer remove "$1" --working-dir="$PLUGIN" --no-update --no-interaction
+  fi
+}
+
 # Removes what a site doesn't need from a directory, but not the directory itself: hidden files and directories (.claude,
 # .env, .git, .github, .idea, ...), and the configuration files of development tools.
 function remove_development_files() {
@@ -67,6 +83,7 @@ INCLUDES=()
 OUTPUT='build'
 SLUG=$(basename "$PWD")
 VERSIONED_COPY=false
+WITHOUT=()
 
 for arg in "$@"; do
   case $arg in
@@ -77,6 +94,7 @@ for arg in "$@"; do
   --slug=*) SLUG="${arg#*=}" ;;
   --version=*) EXPECTED_VERSION="${arg#*=}" ;;
   --versioned-copy) VERSIONED_COPY=true ;;
+  --without=*) WITHOUT+=("${arg#*=}") ;;
   *) usage >&2 && error "Unknown option: $arg" ;;
   esac
 done
@@ -91,6 +109,12 @@ done
 
 for path in ${INCLUDES[@]+"${INCLUDES[@]}"}; do
   check_include "$path"
+done
+
+for package in ${WITHOUT[@]+"${WITHOUT[@]}"}; do
+  if [[ ! "$package" =~ ^[a-z0-9]([a-z0-9._-]*)/[a-z0-9]([a-z0-9._-]*)$ ]]; then
+    error "'$package' isn't a Composer package name."
+  fi
 done
 
 STAGING=$(mktemp -d)
@@ -124,6 +148,10 @@ if git cat-file -e HEAD:composer.json 2> /dev/null; then
     git show HEAD:composer.lock > "$PLUGIN/composer.lock"
     composer_command='install'
   fi
+
+  for package in ${WITHOUT[@]+"${WITHOUT[@]}"}; do
+    remove_package "$package"
+  done
 
   composer "$composer_command" --working-dir="$PLUGIN" --no-dev --optimize-autoloader --no-interaction --no-progress
 fi

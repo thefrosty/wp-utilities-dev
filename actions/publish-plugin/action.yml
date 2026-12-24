@@ -20,6 +20,10 @@ inputs:
     default: ''
     description: 'Files or directories to leave out that .gitattributes can''t, such as a dependency''s data, one per line'
     required: false
+  without:
+    default: ''
+    description: 'Required Composer packages to leave out because sites have them as a plugin of their own, one per line'
+    required: false
   check-version:
     default: 'true'
     description: 'Fail a release when its tag isn''t the version in the plugin''s header'
@@ -67,6 +71,7 @@ runs:
         SLUG: ${{ inputs.slug }}
         VERSION: ${{ github.event_name == 'release' && inputs.check-version == 'true' && github.event.release.tag_name || '' }}
         VERSIONED_COPY: ${{ inputs.versioned-copy }}
+        WITHOUT: ${{ inputs.without }}
       run: |
         set -euo pipefail
         arguments=("--slug=$SLUG" "--output=$OUTPUT" "--version=$VERSION")
@@ -79,6 +84,10 @@ runs:
         while read -r path; do
           [ -z "$path" ] || arguments+=("--exclude=$path")
         done <<< "$EXCLUDE"
+
+        while read -r package; do
+          [ -z "$package" ] || arguments+=("--without=$package")
+        done <<< "$WITHOUT"
 
         # Only this plugin's zips, in case a job builds more than one.
         rm -rf "$OUTPUT"
