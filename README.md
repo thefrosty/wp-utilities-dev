@@ -332,6 +332,8 @@ EDD's own API can't change a download's meta or files, so the store needs a REST
 | `version` | always | The release's version. |
 | `last_updated` | always | `Y-m-d`. |
 | `file_mode` | always | `link`, `upload` or `none`. |
+| `repository` | always | The repository, `owner/name`. |
+| `release_url` | for a release | The release's page on GitHub. |
 | `changelog` | the release has notes | HTML. |
 | `requires_php`, `requires_wp`, `tested_up_to` | `requirements` is on | The header's values, as written (each may be empty). |
 | `file_url` | `link` | The asset's URL. |

@@ -389,6 +389,8 @@ jobs:
           test "$(jq -r .post.requires_wp "$request")" = 6.7
           test "$(jq -r .post.tested_up_to "$request")" = 7.1
           test "$(jq -r .post.file_mode "$request")" = upload
+          test "$(jq -r .post.repository "$request")" = "$GITHUB_REPOSITORY"
+          test "$(jq -r '.post.release_url // "none"' "$request")" = none
           test "$(jq -r .files.file.name "$request")" = example.zip
           test "$(jq -r .post.file_name "$request")" = Example
           test "$(jq -r .version <<< "$RESPONSE")" = 1.2.3
