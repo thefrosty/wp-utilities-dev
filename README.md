@@ -200,8 +200,9 @@ jobs:
 
 The zip has:
 
-- **One directory with the plugin's name.** Without it, WordPress names the plugin's folder after the zip file, so a
-  second download (`my-plugin-1.zip`) is installed as another copy of the plugin, and WP-CLI gives it a random name.
+- **One directory with the plugin's name.** Without it, WordPress 7.1.4 and later give the plugin's folder a random name
+  (`my-plugin-Q55G5BusYer3XBft`), so every upload is installed as another copy of the plugin. Earlier versions named it
+  after the zip file.
 - **The files Composer installs:** the last commit without what `.gitattributes` marks as `export-ignore`. Add a
   development file there to keep it out of both.
 - **The production Composer dependencies.** They're installed in a temporary directory, so `composer.json` can be

@@ -6,8 +6,8 @@
 # installs. The production Composer dependencies are installed next to them, in a temporary directory, so the project's
 # own vendor/ directory doesn't change.
 #
-# Without the directory, WordPress names the plugin's folder after the zip file ("my-plugin-1.zip" is installed as a
-# second copy), and WP-CLI gives it a random name.
+# Without the directory, WordPress 7.1.4 and later give the plugin's folder a random name ("my-plugin-Q55G5BusYer3XBft"),
+# so every upload is installed as another copy. Earlier versions named it after the zip file.
 
 set -euo pipefail
 
