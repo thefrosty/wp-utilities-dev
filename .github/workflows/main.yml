@@ -374,6 +374,7 @@ jobs:
           application-password: 'abcd efgh "ijkl"'
           file-mode: upload
           file: /tmp/edd-plugin/example.zip
+          file-name: Example
           version: 1.2.3
           working-directory: /tmp/edd-plugin
 
@@ -389,6 +390,7 @@ jobs:
           test "$(jq -r .post.tested_up_to "$request")" = 7.1
           test "$(jq -r .post.file_mode "$request")" = upload
           test "$(jq -r .files.file.name "$request")" = example.zip
+          test "$(jq -r .post.file_name "$request")" = Example
           test "$(jq -r .version <<< "$RESPONSE")" = 1.2.3
 
       - name: Link the release asset
@@ -407,7 +409,7 @@ jobs:
         run: |
           request=/tmp/edd-store/request.json
           test "$(jq -r .post.file_url "$request")" = "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/example.zip"
-          test "$(jq -r .post.file_name "$request")" = example.zip
+          test "$(jq -r '.post.file_name // "none"' "$request")" = none
           test "$(jq -r '.post.requires_php // "none"' "$request")" = none
           test "$(jq -r '.files | length' "$request")" = 0
 

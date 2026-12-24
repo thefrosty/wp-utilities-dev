@@ -61,12 +61,12 @@ case "$FILE_MODE" in
   link)
     file_url=${FILE_URL:-"${SERVER_URL}/${REPOSITORY}/releases/download/${TAG}/${SLUG}.zip"}
     [[ "$file_url" == https://* ]] || fail "file-url must be an https URL: ${file_url}"
-    fields+=(--form-string "file_url=${file_url}" --form-string "file_name=${FILE_NAME:-${file_url##*/}}")
+    fields+=(--form-string "file_url=${file_url}")
     echo "Download file: ${file_url}"
     ;;
   upload)
     [ -n "${FILE:-}" ] && [ -f "$FILE" ] || fail "file-mode upload needs the zip's path in file: '${FILE:-}' isn't a file."
-    fields+=(-F "file=@${FILE};type=application/zip" --form-string "file_name=${FILE_NAME:-${FILE##*/}}")
+    fields+=(-F "file=@${FILE};type=application/zip")
     echo "Download file: uploading ${FILE##*/} ($(wc -c < "$FILE") bytes)"
     ;;
   none)
@@ -75,6 +75,11 @@ case "$FILE_MODE" in
     fail "file-mode must be link, upload or none, not '${FILE_MODE}'."
     ;;
 esac
+
+# Without a name, the store keeps the file's current name (a new file gets the zip's name).
+if [ "$FILE_MODE" != 'none' ] && [ -n "${FILE_NAME:-}" ]; then
+  fields+=(--form-string "file_name=${FILE_NAME}")
+fi
 
 endpoint="${STORE_URL%/}/wp-json/${ROUTE#/}"
 endpoint="${endpoint%/}/${DOWNLOAD_ID}"

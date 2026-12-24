@@ -310,7 +310,7 @@ It sends the store:
 | `file-mode` | `'link'` | `link`, `upload` or `none` (see above). |
 | `file` | | The zip to send with `upload`, usually publish-plugin's `file` output. |
 | `file-url` | the release's `<slug>.zip` | The URL to link with `link`. Must be `https`. |
-| `file-name` | the zip's file name | The download file's name in EDD. |
+| `file-name` | | The download file's name in EDD. Empty keeps its current name; a new file gets the zip's name. |
 | `slug` | the repository's name | The release asset is `<slug>.zip`, as publish-plugin names it. |
 | `version` | the release tag | The version, without a leading `v`. |
 | `changelog` | the release notes | Markdown. Empty leaves the store's changelog alone. |
@@ -334,8 +334,9 @@ EDD's own API can't change a download's meta or files, so the store needs a REST
 | `file_mode` | always | `link`, `upload` or `none`. |
 | `changelog` | the release has notes | HTML. |
 | `requires_php`, `requires_wp`, `tested_up_to` | `requirements` is on | The header's values, as written (each may be empty). |
-| `file_url`, `file_name` | `link` | The asset's URL and the file's name. |
-| `file`, `file_name` | `upload` | The zip (`application/zip`) and the file's name. |
+| `file_url` | `link` | The asset's URL. |
+| `file` | `upload` | The zip (`application/zip`). |
+| `file_name` | `file-name` is set | The file's name in EDD. Without it, keep the current name. |
 
 The route should check that the user can edit that download, and answer with JSON.
 
