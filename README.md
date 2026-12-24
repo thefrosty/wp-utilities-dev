@@ -257,6 +257,11 @@ version. The zip must not have a second copy of that plugin, so leave it out wit
           without: thefrosty/satispress
 ```
 
+The zip's autoloader goes after the ones a site already has, so a site's own Composer packages are used before the
+zip's, and plugins that bundle the same package all use one copy of it: the first plugin's. That copy can be older than the
+plugin's own, so only use what the oldest version in `composer.json` has. To keep Composer's order, set
+[`prepend-autoloader`](https://getcomposer.org/doc/06-config.md#prepend-autoloader) to `true` in `composer.json`.
+
 To build the same zip on your computer, from the last commit, run `./vendor/bin/plugin-zip.sh` in the plugin's
 directory. It writes `build/<directory name>.zip`; `--help` lists the options.
 
