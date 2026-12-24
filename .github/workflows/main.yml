@@ -330,3 +330,99 @@ jobs:
           test "${{ steps.empty.outcome }}" = failure
           grep -qxF 'DB_NAME=site' /tmp/dotenv-test/site/.env
           grep -qxF 'STRIPE_SECRET_KEY=sk_test_two' /tmp/dotenv-test/site/.env
+
+  edd-release:
+    name: EDD download release action
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Start a store that records the request
+        run: |
+          mkdir -p /tmp/edd-store /tmp/edd-plugin
+          cat > /tmp/edd-store/router.php <<'PHP'
+          <?php
+          $auth = base64_decode(substr($_SERVER['HTTP_AUTHORIZATION'] ?? '', 6));
+          file_put_contents(__DIR__ . '/request.json', json_encode([
+              'uri' => $_SERVER['REQUEST_URI'],
+              'auth' => $auth,
+              'post' => $_POST,
+              'files' => array_map(static fn(array $file): array => ['name' => $file['name'], 'size' => $file['size']], $_FILES),
+          ]));
+          header('Content-Type: application/json');
+          if ($auth !== 'deploy:abcd efgh "ijkl"') {
+              http_response_code(401);
+              echo '{"code":"rest_forbidden"}';
+              return;
+          }
+          echo json_encode(['id' => 123, 'version' => $_POST['version'] ?? '']);
+          PHP
+          php -S 127.0.0.1:8080 -t /tmp/edd-store /tmp/edd-store/router.php > /tmp/edd-store/server.log 2>&1 &
+          printf '<?php\n/**\n * Plugin Name: Example\n * Version: 1.2.3\n * Requires at least: 6.7\n * Requires PHP: 8.4\n */\n' > /tmp/edd-plugin/example.php
+          printf '=== Example ===\nTested up to: 7.1\n' > /tmp/edd-plugin/readme.txt
+          echo 'zip' > /tmp/edd-plugin/example.zip
+          sleep 1
+
+      - name: Upload the zip
+        id: upload
+        uses: ./actions/edd-release
+        with:
+          store-url: http://127.0.0.1:8080
+          download-id: '123'
+          username: deploy
+          application-password: 'abcd efgh "ijkl"'
+          file-mode: upload
+          file: /tmp/edd-plugin/example.zip
+          version: 1.2.3
+          working-directory: /tmp/edd-plugin
+
+      - name: The store got the version, requirements and the zip
+        env:
+          RESPONSE: ${{ steps.upload.outputs.response }}
+        run: |
+          request=/tmp/edd-store/request.json
+          test "$(jq -r .uri "$request")" = /wp-json/edd-release/v1/downloads/123
+          test "$(jq -r .post.version "$request")" = 1.2.3
+          test "$(jq -r .post.requires_php "$request")" = 8.4
+          test "$(jq -r .post.requires_wp "$request")" = 6.7
+          test "$(jq -r .post.tested_up_to "$request")" = 7.1
+          test "$(jq -r .post.file_mode "$request")" = upload
+          test "$(jq -r .files.file.name "$request")" = example.zip
+          test "$(jq -r .version <<< "$RESPONSE")" = 1.2.3
+
+      - name: Link the release asset
+        uses: ./actions/edd-release
+        with:
+          store-url: http://127.0.0.1:8080
+          download-id: '123'
+          username: deploy
+          application-password: 'abcd efgh "ijkl"'
+          slug: example
+          version: 1.2.3
+          requirements: 'false'
+          working-directory: /tmp/edd-plugin
+
+      - name: The store got the asset's URL and no requirements
+        run: |
+          request=/tmp/edd-store/request.json
+          test "$(jq -r .post.file_url "$request")" = "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/example.zip"
+          test "$(jq -r .post.file_name "$request")" = example.zip
+          test "$(jq -r '.post.requires_php // "none"' "$request")" = none
+          test "$(jq -r '.files | length' "$request")" = 0
+
+      - name: A wrong password fails the step
+        id: forbidden
+        continue-on-error: true
+        uses: ./actions/edd-release
+        with:
+          store-url: http://127.0.0.1:8080
+          download-id: '123'
+          username: deploy
+          application-password: wrong
+          file-mode: none
+          version: 1.2.3
+          working-directory: /tmp/edd-plugin
+
+      - name: It was refused
+        run: test "${{ steps.forbidden.outcome }}" = failure

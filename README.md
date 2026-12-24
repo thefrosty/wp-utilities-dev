@@ -62,6 +62,7 @@ Composite actions for CI, used straight from this repository (no Composer instal
 | `thefrosty/wp-utilities-dev/actions/ci-setup@main` | Checks out the repo, sets up PHP (with cached extensions) and Composer (with a cached download cache), runs `composer update`, and outputs the changed files as `files`. Optionally starts the runner's MySQL and installs the WordPress test suite (cached). Formerly [`thefrosty/ci-setup`](https://github.com/thefrosty/ci-setup), which is deprecated. |
 | `thefrosty/wp-utilities-dev/actions/playwright@main` | Runs a project's Playwright suite and uploads the report (see [Browser tests action](#browser-tests-action)). |
 | `thefrosty/wp-utilities-dev/actions/publish-plugin@main` | Builds a plugin's installable zip and attaches it to the GitHub release (see [Publish a plugin](#publish-a-plugin)). |
+| `thefrosty/wp-utilities-dev/actions/edd-release@main` | Updates an Easy Digital Downloads download on a store with a release: version, dates, changelog, requirements and the file (see [EDD download release](#edd-download-release)). |
 | `thefrosty/wp-utilities-dev/actions/typos@main` | Spell-checks the repository with [crate-ci/typos](https://github.com/crate-ci/typos), using the project's `_typos.toml`. `crate-ci/typos` is pinned only here, so Dependabot updates it in one place. |
 | `thefrosty/wp-utilities-dev/actions/spinupwp-nginx@main` | Deploys a repository's Nginx include files to a [SpinupWP](https://spinupwp.com) site, then tests and reloads Nginx (see [SpinupWP Nginx includes](#spinupwp-nginx-includes)). |
 | `thefrosty/wp-utilities-dev/actions/deploy@main` | Syncs a project to a server with `rsync --delete`, then runs `composer install` there (see [Deploy over SSH](#deploy-over-ssh)). |
@@ -258,6 +259,85 @@ version. The zip must not have a second copy of that plugin, so leave it out wit
 
 To build the same zip on your computer, from the last commit, run `./vendor/bin/plugin-zip.sh` in the plugin's
 directory. It writes `build/<directory name>.zip`; `--help` lists the options.
+
+### EDD download release
+
+`thefrosty/wp-utilities-dev/actions/edd-release@main` updates a plugin's [Easy Digital Downloads](https://easydigitaldownloads.com)
+download on a store when a release is published. Run it after [Publish a plugin](#publish-a-plugin), so the zip is
+already attached to the release:
+
+```yaml
+jobs:
+  publish:
+    name: Build the zip and update the store
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: publish
+        uses: thefrosty/wp-utilities-dev/actions/publish-plugin@main
+      - uses: thefrosty/wp-utilities-dev/actions/edd-release@main
+        if: github.event_name == 'release'
+        with:
+          store-url: https://example.com
+          download-id: '123'
+          username: ${{ secrets.EDD_STORE_USER }}
+          application-password: ${{ secrets.EDD_STORE_APPLICATION_PASSWORD }}
+          # A paid plugin: send the zip to the store instead of linking the public release asset.
+          # file-mode: upload
+          # file: ${{ steps.publish.outputs.file }}
+```
+
+It sends the store:
+
+- **the version**, from the release tag without a leading `v`;
+- **the last updated date**, the day the release was published (`Y-m-d`, UTC);
+- **the changelog**: the release notes, turned into HTML with GitHub's Markdown API, as the release page shows them;
+- **the requirements**: `Requires PHP`, `Requires at least` and `Tested up to` from the plugin's header (`Tested up to`
+  falls back to `readme.txt`);
+- **the download file**, with `file-mode`:
+  - `link` (the default) points it at the release's `<slug>.zip` asset. Anyone with the URL can download it, so use it
+    for free plugins in public repositories.
+  - `upload` sends the zip, so the store keeps it with its protected EDD files. Use it for paid plugins, or a private
+    repository's.
+  - `none` leaves the download's files alone.
+
+| Input | Default | |
+|---|---|---|
+| `store-url` | | The store's home URL. Required. |
+| `download-id` | | The EDD download's post ID. Required, so a download whose name differs from the plugin's still matches. |
+| `username` | | A store user who can edit the download. Required. |
+| `application-password` | | That user's [Application Password](https://make.wordpress.org/core/2020/11/05/application-passwords-integration-guide/). Required; keep it in a secret. |
+| `file-mode` | `'link'` | `link`, `upload` or `none` (see above). |
+| `file` | | The zip to send with `upload`, usually publish-plugin's `file` output. |
+| `file-url` | the release's `<slug>.zip` | The URL to link with `link`. Must be `https`. |
+| `file-name` | the zip's file name | The download file's name in EDD. |
+| `slug` | the repository's name | The release asset is `<slug>.zip`, as publish-plugin names it. |
+| `version` | the release tag | The version, without a leading `v`. |
+| `changelog` | the release notes | Markdown. Empty leaves the store's changelog alone. |
+| `requirements` | `'true'` | Send the plugin header's requirements. |
+| `plugin-file` | the PHP file with a `Plugin Name` header | The plugin's main file, relative to `working-directory`. |
+| `working-directory` | `'.'` | The plugin's root directory. |
+| `route` | `'edd-release/v1/downloads'` | The store's REST route, without `/wp-json/` or the download ID. |
+| `token` | the workflow's token | For GitHub's Markdown API. |
+
+Output: `response`, the store's JSON. A response that isn't `2xx` fails the step and prints it.
+
+#### The store's route
+
+EDD's own API can't change a download's meta or files, so the store needs a REST route for this action. The action sends
+`POST /wp-json/<route>/<download-id>`, authenticated with the Application Password, as `multipart/form-data`:
+
+| Field | When | |
+|---|---|---|
+| `version` | always | The release's version. |
+| `last_updated` | always | `Y-m-d`. |
+| `file_mode` | always | `link`, `upload` or `none`. |
+| `changelog` | the release has notes | HTML. |
+| `requires_php`, `requires_wp`, `tested_up_to` | `requirements` is on | The header's values, as written (each may be empty). |
+| `file_url`, `file_name` | `link` | The asset's URL and the file's name. |
+| `file`, `file_name` | `upload` | The zip (`application/zip`) and the file's name. |
+
+The route should check that the user can edit that download, and answer with JSON.
 
 ### Typos
 

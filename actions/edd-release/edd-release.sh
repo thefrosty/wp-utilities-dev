@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Sends a release to a store's EDD download route: version, last updated date, changelog, requirements and the file.
+# Run by actions/edd-release/action.yml, which passes the inputs as environment variables.
+set -euo pipefail
+
+fail() {
+  echo "::error::$1"
+  exit 1
+}
+
+[ -n "${STORE_URL:-}" ] || fail 'store-url is required.'
+[[ "${DOWNLOAD_ID:-}" =~ ^[1-9][0-9]*$ ]] || fail 'download-id must be a download post ID.'
+[ -n "${STORE_USER:-}" ] && [ -n "${STORE_PASSWORD:-}" ] || fail 'username and application-password are required.'
+echo "::add-mask::${STORE_PASSWORD}"
+
+version=${VERSION:-${TAG#v}}
+[ -n "$version" ] || fail 'No version: set the version input, or run the action for a release.'
+
+if [ -n "${PUBLISHED_AT:-}" ]; then
+  last_updated=$(date -u -d "$PUBLISHED_AT" +%F)
+else
+  last_updated=$(date -u +%F)
+fi
+
+# Text fields go in with --form-string, so a value starting with @ or < isn't read as a file name.
+fields=(--form-string "version=${version}" --form-string "last_updated=${last_updated}")
+
+if [ -n "${CHANGELOG:-}" ]; then
+  # EDD Software Licensing shows the changelog as HTML: GitHub renders the Markdown the way the release page does.
+  changelog=$(gh api markdown -f text="$CHANGELOG" -f mode=gfm -f context="$REPOSITORY") ||
+    fail 'Could not turn the changelog into HTML with the GitHub Markdown API.'
+  fields+=(--form-string "changelog=${changelog}")
+fi
+
+# A plugin header value, e.g. `header 'Requires PHP' file.php`, or nothing.
+header() {
+  grep -m1 -iE "^[[:space:]/*#@]*${1}:" "$2" 2>/dev/null | sed -E "s/^[^:]*:[[:space:]]*//; s/[[:space:]]*(\*\/)?[[:space:]]*\$//" || true
+}
+
+if [ "${REQUIREMENTS:-true}" == 'true' ]; then
+  plugin_file=${PLUGIN_FILE:-}
+  if [ -z "$plugin_file" ]; then
+    plugin_file=$(grep -l -m1 -iE '^[[:space:]/*#@]*Plugin Name:' ./*.php 2>/dev/null | head -n1 || true)
+  fi
+  [ -n "$plugin_file" ] && [ -f "$plugin_file" ] || fail 'No plugin file with a Plugin Name header: set plugin-file, or requirements: false.'
+
+  requires_php=$(header 'Requires PHP' "$plugin_file")
+  requires_wp=$(header 'Requires at least' "$plugin_file")
+  tested_up_to=$(header 'Tested up to' "$plugin_file")
+  if [ -z "$tested_up_to" ] && [ -f readme.txt ]; then
+    tested_up_to=$(header 'Tested up to' readme.txt)
+  fi
+
+  echo "Requirements from ${plugin_file}: PHP '${requires_php}', WordPress '${requires_wp}', tested up to '${tested_up_to}'."
+  fields+=(--form-string "requires_php=${requires_php}" --form-string "requires_wp=${requires_wp}")
+  fields+=(--form-string "tested_up_to=${tested_up_to}")
+fi
+
+fields+=(--form-string "file_mode=${FILE_MODE}")
+case "$FILE_MODE" in
+  link)
+    file_url=${FILE_URL:-"${SERVER_URL}/${REPOSITORY}/releases/download/${TAG}/${SLUG}.zip"}
+    [[ "$file_url" == https://* ]] || fail "file-url must be an https URL: ${file_url}"
+    fields+=(--form-string "file_url=${file_url}" --form-string "file_name=${FILE_NAME:-${file_url##*/}}")
+    echo "Download file: ${file_url}"
+    ;;
+  upload)
+    [ -n "${FILE:-}" ] && [ -f "$FILE" ] || fail "file-mode upload needs the zip's path in file: '${FILE:-}' isn't a file."
+    fields+=(-F "file=@${FILE};type=application/zip" --form-string "file_name=${FILE_NAME:-${FILE##*/}}")
+    echo "Download file: uploading ${FILE##*/} ($(wc -c < "$FILE") bytes)"
+    ;;
+  none)
+    ;;
+  *)
+    fail "file-mode must be link, upload or none, not '${FILE_MODE}'."
+    ;;
+esac
+
+endpoint="${STORE_URL%/}/wp-json/${ROUTE#/}"
+endpoint="${endpoint%/}/${DOWNLOAD_ID}"
+response=$(mktemp)
+trap 'rm -f "$response"' EXIT
+
+# The password goes to curl on stdin as a config line, so it isn't in the process list.
+credentials="${STORE_USER}:${STORE_PASSWORD}"
+credentials=${credentials//\\/\\\\}
+credentials=${credentials//\"/\\\"}
+status=$(printf 'user = "%s"\n' "$credentials" |
+  curl --config - --silent --show-error --output "$response" --write-out '%{http_code}' \
+    --retry 2 --max-time 300 "${fields[@]}" "$endpoint") || fail "Could not reach ${endpoint}."
+
+{
+  echo 'response<<EDD_RELEASE_RESPONSE'
+  cat "$response"
+  echo
+  echo 'EDD_RELEASE_RESPONSE'
+} >> "$GITHUB_OUTPUT"
+
+if [[ "$status" != 2* ]]; then
+  cat "$response"
+  echo
+  fail "The store answered HTTP ${status} for download ${DOWNLOAD_ID}."
+fi
+
+echo "Download ${DOWNLOAD_ID} updated to ${version} (HTTP ${status})."
+cat "$response"
+echo
