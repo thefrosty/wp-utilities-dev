@@ -43,6 +43,11 @@ and the README.
   `actions/publish-plugin` runs `bin/plugin-zip.sh` and attaches the zip to the release. CI's `publish-plugin` job builds
   an example plugin with it. Plugins' release zips depend on it, so compare a few plugins' zips before and after a
   change.
+  `actions/edd-release` (`edd-release.sh`) sends a release to a store's EDD download REST route (`POST
+  /wp-json/<route>/<download-id>`, Application Password auth, `multipart/form-data`): version, last updated date, the
+  release notes as HTML (GitHub's Markdown API), the plugin header's requirements, and the file as a link to the release
+  asset, an uploaded zip, or nothing. The README documents the fields, which the stores implement: keep them backward
+  compatible. CI's `edd-release` job runs it against a PHP built-in server that records the request.
   `actions/spinupwp-nginx` installs a project's `.spinupwp/nginx/{before,server,location,after}/*.conf` into a SpinupWP
   site's Nginx include directories as a sudo user (only files with its `deploy-` prefix), then runs `nginx -t` and
   reloads, restoring the previous files if the test fails; `apply.sh` is the script it runs on the server with sudo.

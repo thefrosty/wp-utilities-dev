@@ -1,0 +1,101 @@
+name: EDD download release
+description: "Updates an Easy Digital Downloads download on a store with a release: version, last updated date, changelog, requirements and the download file"
+
+# The store needs the REST route this action calls (see the README's "EDD download release" section): Easy Digital
+# Downloads' own API can't change a download's meta or files. The user behind `username` needs an Application Password
+# and permission to edit the download.
+inputs:
+  store-url:
+    description: 'The store''s home URL, e.g. https://example.com'
+    required: true
+  download-id:
+    description: 'ID of the EDD download to update'
+    required: true
+  username:
+    description: 'Store user with an Application Password who can edit the download'
+    required: true
+  application-password:
+    description: 'That user''s Application Password (keep it in a secret)'
+    required: true
+  file-mode:
+    default: 'link'
+    description: 'link: point the download file at the release asset; upload: send the zip to the store; none: leave the files alone'
+    required: false
+  file:
+    default: ''
+    description: 'Path of the zip to send when file-mode is upload, e.g. publish-plugin''s file output'
+    required: false
+  file-url:
+    default: ''
+    description: 'URL for the download file when file-mode is link (default: the release asset named <slug>.zip)'
+    required: false
+  file-name:
+    default: ''
+    description: 'Name of the download file in EDD (default: keep the current name, or the zip''s name for a new file)'
+    required: false
+  slug:
+    default: ${{ github.event.repository.name }}
+    description: 'Plugin slug: the release asset is <slug>.zip'
+    required: false
+  version:
+    default: ''
+    description: 'Version (default: the release tag without a leading v)'
+    required: false
+  changelog:
+    default: ${{ github.event.release.body }}
+    description: 'Changelog in Markdown, turned into HTML for EDD Software Licensing (default: the release notes; empty leaves the changelog alone)'
+    required: false
+  requirements:
+    default: 'true'
+    description: 'Send Requires PHP, Requires at least and Tested up to, read from the plugin''s header (and readme.txt)'
+    required: false
+  plugin-file:
+    default: ''
+    description: 'The plugin''s main file, for its header (default: the PHP file in working-directory with a Plugin Name header)'
+    required: false
+  working-directory:
+    default: '.'
+    description: 'The plugin''s root directory'
+    required: false
+  route:
+    default: 'edd-release/v1/downloads'
+    description: 'REST route on the store, without /wp-json/ or the download ID'
+    required: false
+  token:
+    default: ${{ github.token }}
+    description: 'Token for GitHub''s Markdown API, which turns the changelog into HTML'
+    required: false
+
+outputs:
+  response:
+    description: 'The store''s JSON response'
+    value: ${{ steps.release.outputs.response }}
+
+runs:
+  using: composite
+  steps:
+    - name: Update the EDD download
+      id: release
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        STORE_URL: ${{ inputs.store-url }}
+        DOWNLOAD_ID: ${{ inputs.download-id }}
+        STORE_USER: ${{ inputs.username }}
+        STORE_PASSWORD: ${{ inputs.application-password }}
+        FILE_MODE: ${{ inputs.file-mode }}
+        FILE: ${{ inputs.file }}
+        FILE_URL: ${{ inputs.file-url }}
+        FILE_NAME: ${{ inputs.file-name }}
+        SLUG: ${{ inputs.slug }}
+        VERSION: ${{ inputs.version }}
+        CHANGELOG: ${{ inputs.changelog }}
+        REQUIREMENTS: ${{ inputs.requirements }}
+        PLUGIN_FILE: ${{ inputs.plugin-file }}
+        ROUTE: ${{ inputs.route }}
+        GH_TOKEN: ${{ inputs.token }}
+        REPOSITORY: ${{ github.repository }}
+        SERVER_URL: ${{ github.server_url }}
+        TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        PUBLISHED_AT: ${{ github.event.release.published_at }}
+      run: bash "$GITHUB_ACTION_PATH/edd-release.sh"
+      shell: bash
