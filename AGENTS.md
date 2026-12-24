@@ -21,8 +21,9 @@ and the README.
 - `bin/phpcs.sh` / `bin/phpcbf.sh` - PHPCS / PHPCBF on changed `.php` files (PHPCompatibility `testVersion` from the project's ruleset, else `PHP_VERSION`, default `8.4`).
 - `bin/phpstan.sh` / `bin/psalm.sh` - Static analysis on changed PHP files, excluding `tests/`.
 - `bin/plugin-zip.sh` - Builds a plugin's installable zip: the last commit's files (without `export-ignore`d ones) and the
-  production Composer dependencies, in a directory named after the plugin. It works in a temporary directory, so it
-  never changes the project's files. It has options in place of the changed-files list, so it doesn't source
+  production Composer dependencies, in a directory named after the plugin. Its autoloader goes after the site's
+  (`prepend-autoloader` is `false`, unless composer.json sets it). It works in a temporary directory, so it never changes
+  the project's files. It has options in place of the changed-files list, so it doesn't source
   `functions.sh`.
 - `bin/eslint.sh` - Lints changed `.js`/`.jsx`/`.mjs`/`.cjs` files. Picks the linter in this order: `JS_LINTER=eslint|standard`;
   ESLint (`npx --no-install eslint --no-warn-ignored`) when the project has an `eslint.config.{js,mjs,cjs,ts,mts,cts}`,

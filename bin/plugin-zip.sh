@@ -6,6 +6,10 @@
 # installs. The production Composer dependencies are installed next to them, in a temporary directory, so the project's
 # own vendor/ directory doesn't change.
 #
+# The zip's autoloader is added after the ones that are already there ("prepend-autoloader": false), unless the plugin's
+# composer.json sets that itself. Composer adds it before them by default, so every plugin would replace the packages of
+# the site's own Composer install, and of the plugins before it.
+#
 # Without the directory, WordPress 7.1.4 and later give the plugin's folder a random name ("my-plugin-Q55G5BusYer3XBft"),
 # so every upload is installed as another copy. Earlier versions named it after the zip file.
 
@@ -68,6 +72,12 @@ function remove_package() {
   else
     composer remove "$1" --working-dir="$PLUGIN" --no-update --no-interaction
   fi
+}
+
+# Whether the staged composer.json says where its autoloader goes.
+function has_autoloader_order() {
+  php -r 'exit(isset(json_decode(file_get_contents($argv[1]), true)["config"]["prepend-autoloader"]) ? 0 : 1);' \
+    "$PLUGIN/composer.json"
 }
 
 # Removes what a site doesn't need from a directory, but not the directory itself: hidden files and directories (.claude,
@@ -152,6 +162,10 @@ if git cat-file -e HEAD:composer.json 2> /dev/null; then
   for package in ${WITHOUT[@]+"${WITHOUT[@]}"}; do
     remove_package "$package"
   done
+
+  if ! has_autoloader_order; then
+    composer config prepend-autoloader false --working-dir="$PLUGIN"
+  fi
 
   composer "$composer_command" --working-dir="$PLUGIN" --no-dev --optimize-autoloader --no-interaction --no-progress
 fi

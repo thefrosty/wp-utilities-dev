@@ -113,6 +113,12 @@ jobs:
           ./src/Example.php
           FILES
           php -r 'require "example/vendor/autoload.php"; exit(interface_exists("Psr\Log\LoggerInterface") ? 0 : 1);'
+          php -r '
+            $site = static fn(string $class) => null;
+            spl_autoload_register($site);
+            require "example/vendor/autoload.php";
+            exit(spl_autoload_functions()[0] === $site ? 0 : 1);
+          ' || { echo "::error::the autoloader goes before the site's"; exit 1; }
           test ! -e example/vendor/psr/clock || { echo "::error::a dev dependency is in the zip"; exit 1; }
           test ! -e example/vendor/psr/link || { echo "::error::a package that sites have as a plugin is in the zip"; exit 1; }
           php -r '$map = require "example/vendor/composer/autoload_psr4.php"; exit(isset($map["Psr\\Link\\"]) ? 1 : 0);' || { echo "::error::the autoloader has a package that isn't in the zip"; exit 1; }
@@ -132,6 +138,14 @@ jobs:
             fi
           done
           test ! -e /tmp/refused
+
+      - name: A plugin can keep Composer's own autoloader order
+        run: |
+          cd /tmp/plugin-test
+          composer config prepend-autoloader true
+          git -c user.name=CI -c user.email=ci@example.com commit --quiet -m 'Order' composer.json
+          "$GITHUB_WORKSPACE/bin/plugin-zip.sh" --slug=example --output=/tmp/prepended
+          unzip -p /tmp/prepended/example.zip example/vendor/composer/autoload_real.php | grep --quiet 'register(true)'
 
   ci-setup:
     name: CI setup action
