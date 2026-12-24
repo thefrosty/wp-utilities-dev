@@ -208,14 +208,22 @@ The zip has:
 - **The production Composer dependencies.** They're installed in a temporary directory, so `composer.json` can be
   `export-ignore`d and the project's own `vendor/` doesn't change.
 
-It leaves out hidden files, `*.dist`, `*.neon`, `*.xml`, `AGENTS.md`, `CLAUDE.md`, `composer.json`, `composer.lock`,
-`package.json` and `package-lock.json` too.
+Even if `.gitattributes` doesn't have them, it leaves out:
+
+- every hidden file and directory, also in dependencies: `.claude`, `.env`, `.git`, `.github`, `.idea` and so on;
+- `*.dist`, `*.neon`, `*.xml` and `auth.json`, also in dependencies;
+- `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `composer.json`, `composer.lock`, `package.json` and `package-lock.json` in the
+  plugin's root directory.
+
+To ship one of them anyway, name it in `include`: `assets/.htaccess`, for example. An included directory still loses the
+hidden files in it. `.env`, `.git`, `.netrc`, `.npmrc` and `auth.json` are always refused, because they can have
+credentials or the project's history.
 
 | Input | Default | |
 |---|---|---|
 | `slug` | the repository's name | Name of the zip file and of the directory in it. This is the plugin's directory on a site, so don't change it for a released plugin. |
 | `php-version` | `'8.4'` | PHP version that Composer resolves the dependencies for. |
-| `include` | | Files or directories that aren't in Git, one per line, such as what an npm build step made. |
+| `include` | | Files or directories that aren't in Git, one per line, such as what an npm build step made, or that the zip would leave out. |
 | `exclude` | | Files or directories to leave out that `.gitattributes` can't, one per line, such as a dependency's data. |
 | `check-version` | `'true'` | Fail a release when its tag isn't the version in the plugin's header (a leading `v` is fine). With another version, sites are offered the same update again after they install it. |
 | `versioned-copy` | `'false'` | Also attach `<slug>-<version>.zip`, for [Git Updater](https://git-updater.com). |

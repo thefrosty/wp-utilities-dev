@@ -14,7 +14,7 @@ inputs:
     required: false
   include:
     default: ''
-    description: 'Files or directories that aren''t in Git, such as a build step''s output, one per line'
+    description: 'Files or directories that aren''t in Git, such as a build step''s output, or that the zip would leave out, one per line'
     required: false
   exclude:
     default: ''

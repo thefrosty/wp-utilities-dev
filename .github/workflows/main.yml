@@ -69,13 +69,15 @@ jobs:
 
       - name: Make a plugin with a dependency, development files and a build step's output
         run: |
-          mkdir -p /tmp/plugin-test/{build,data,docs,src,tests} && cd /tmp/plugin-test
+          mkdir -p /tmp/plugin-test/{.claude,.github,build,data,docs,src,tests} && cd /tmp/plugin-test
           printf '<?php\n/**\n * Plugin Name: Example\n * Version: 1.2.3\n */\n' > example.php
           echo '{"name": "test/example", "require": {"psr/log": "^3.0"}, "require-dev": {"psr/clock": "^1.0"}}' > composer.json
           printf '/build\n/vendor\n' > .gitignore
           printf '/docs export-ignore\n/tests export-ignore\ncomposer.json export-ignore\n' > .gitattributes
           touch AGENTS.md README.md phpunit.xml data/large.json docs/notes.md src/Example.php tests/ExampleTest.php
-          touch build/index.js build/not-included.js
+          touch .claude/settings.json .env .github/dependabot.yml src/.hidden src/.htaccess
+          echo '{}' > auth.json
+          touch build/index.js build/.cache build/schema.xml
           git init --quiet && git add . && git -c user.name=CI -c user.email=ci@example.com commit --quiet -m 'Example'
           echo 'not committed' > src/Draft.php
 
@@ -85,7 +87,8 @@ jobs:
         with:
           slug: example
           include: |
-            build/index.js
+            build
+            src/.htaccess
           exclude: |
             data
             vendor/psr/log/README.md
@@ -105,6 +108,7 @@ jobs:
           ./README.md
           ./build/index.js
           ./example.php
+          ./src/.htaccess
           ./src/Example.php
           FILES
           php -r 'require "example/vendor/autoload.php"; exit(interface_exists("Psr\Log\LoggerInterface") ? 0 : 1);'
@@ -117,7 +121,7 @@ jobs:
           cd /tmp/plugin-test
           script="$GITHUB_WORKSPACE/bin/plugin-zip.sh"
           "$script" --slug=example --output=/tmp/zips --version=v1.2.3
-          for argument in --version=1.2.4 --include=dist --include=../plugin-test --exclude=/tmp --slug=../example --unknown; do
+          for argument in --version=1.2.4 --include=dist --include=.env --include=.git --include=../plugin-test --exclude=/tmp --slug=../example --unknown; do
             # Without GITHUB_ACTIONS, the script's expected errors don't become annotations.
             if GITHUB_ACTIONS='' "$script" --slug=example --output=/tmp/refused "$argument"; then
               echo "::error::$argument was accepted"

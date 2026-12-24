@@ -19,7 +19,8 @@ Run it from the plugin's root directory.
 
   --slug=NAME        The name of the zip file and of the directory in it (default: the current directory's name).
   --output=DIR       Where to write the zip file (default: build).
-  --include=PATH     A file or directory that isn't in Git, such as a build step's output. Repeatable.
+  --include=PATH     A file or directory that isn't in Git, such as a build step's output, or a development file that
+                     the zip leaves out, such as assets/.htaccess. Repeatable.
   --exclude=PATH     A file or directory to leave out, such as vendor/acme/package/docs. Repeatable.
   --version=VERSION  Fail unless the plugin's Version header is this version. A leading "v" is ignored.
   --versioned-copy   Also write NAME-VERSION.zip, for Git Updater.
@@ -42,6 +43,22 @@ function check_path() {
   if [[ -z "$path" || "$path" == /* || "/$path/" == */../* || "/$path/" == */./* ]]; then
     error "'$1' has to be a path inside the plugin."
   fi
+}
+
+# These have credentials or the project's history, so not even --include can add them.
+function check_include() {
+  case "/${1%/}/" in
+  */.env/* | */.env.* | */.git/* | */.netrc/* | */.npmrc/* | */auth.json/*)
+    error "'$1' can't be in a plugin's zip."
+    ;;
+  esac
+}
+
+# Removes what a site doesn't need from a directory, but not the directory itself: hidden files and directories (.claude,
+# .env, .git, .github, .idea, ...), and the configuration files of development tools.
+function remove_development_files() {
+  find "$1" -mindepth 1 \( -name '.*' -o -name '*.dist' -o -name '*.neon' -o -name '*.xml' -o -name auth.json \) \
+    -prune -exec rm -rf {} +
 }
 
 EXCLUDES=()
@@ -70,6 +87,10 @@ fi
 
 for path in ${INCLUDES[@]+"${INCLUDES[@]}"} ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do
   check_path "$path"
+done
+
+for path in ${INCLUDES[@]+"${INCLUDES[@]}"}; do
+  check_include "$path"
 done
 
 STAGING=$(mktemp -d)
@@ -107,6 +128,10 @@ if git cat-file -e HEAD:composer.json 2> /dev/null; then
   composer "$composer_command" --working-dir="$PLUGIN" --no-dev --optimize-autoloader --no-interaction --no-progress
 fi
 
+remove_development_files "$PLUGIN"
+rm -rf "$PLUGIN"/{AGENTS.md,CLAUDE.md,GEMINI.md,composer.json,composer.lock,package.json,package-lock.json}
+
+# After the development files are removed, so that a path that's named here is kept.
 for path in ${INCLUDES[@]+"${INCLUDES[@]}"}; do
   path="${path%/}"
 
@@ -117,19 +142,17 @@ for path in ${INCLUDES[@]+"${INCLUDES[@]}"}; do
   rm -rf "${PLUGIN:?}/$path"
   mkdir -p "$(dirname "$PLUGIN/$path")"
   cp -R "$path" "$PLUGIN/$path"
+  remove_development_files "$PLUGIN/$path"
 done
 
 for path in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do
   rm -rf "${PLUGIN:?}/${path%/}"
 done
 
-# Files that only developers need, in case .gitattributes doesn't have them.
-rm -rf "$PLUGIN"/{AGENTS.md,CLAUDE.md,composer.json,composer.lock,package.json,package-lock.json}
-
 mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd)
 rm -f "$OUTPUT/$SLUG.zip"
-(cd "$STAGING" && zip -q -X -r "$OUTPUT/$SLUG.zip" "$SLUG" -x '*/.*' '*.dist' '*.neon' '*.xml')
+(cd "$STAGING" && zip -q -X -r "$OUTPUT/$SLUG.zip" "$SLUG")
 
 if [[ "$VERSIONED_COPY" == true ]]; then
   cp "$OUTPUT/$SLUG.zip" "$OUTPUT/$SLUG-$VERSION.zip"
