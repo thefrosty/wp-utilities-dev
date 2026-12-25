@@ -1,0 +1,60 @@
+name: Create release
+description: "Publishes a GitHub release, and its tag, when a release branch such as release/1.2.3 is merged"
+
+# Run it last, after what goes in the release is built: a run that fails before this step leaves no tag or release.
+# GitHub doesn't start other workflows for a tag or release made with the workflow's own token, so the steps that need
+# the release (such as edd-release) go after this one, in the same job. The job needs `permissions: contents: write`.
+inputs:
+  files:
+    default: ''
+    description: 'Files to attach, one per line, e.g. publish-plugin''s files output'
+    required: false
+  version:
+    default: ''
+    description: 'Version to release (default: the merged branch''s name after the last slash, without a leading v)'
+    required: false
+  check-version:
+    default: 'true'
+    description: 'Fail when the version isn''t the one in the plugin''s header. Set it to false for packages that aren''t plugins'
+    required: false
+  tag-prefix:
+    default: 'auto'
+    description: 'auto: the tag starts with a v if the last release''s does; v: always; none: never'
+    required: false
+  working-directory:
+    default: '.'
+    description: 'The plugin''s root directory'
+    required: false
+  token:
+    default: ${{ github.token }}
+    description: 'Token to create the release with'
+    required: false
+
+outputs:
+  tag:
+    description: 'The release''s tag'
+    value: ${{ steps.release.outputs.tag }}
+  version:
+    description: 'The version, without a leading v'
+    value: ${{ steps.release.outputs.version }}
+  prerelease:
+    description: 'true for a pre-release, such as 1.2.3-RC1, otherwise false'
+    value: ${{ steps.release.outputs.prerelease }}
+
+runs:
+  using: composite
+  steps:
+    - name: Create the release
+      id: release
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BRANCH: ${{ github.head_ref }}
+        CHECK_VERSION: ${{ inputs.check-version }}
+        FILES: ${{ inputs.files }}
+        GH_TOKEN: ${{ inputs.token }}
+        REPOSITORY: ${{ github.repository }}
+        SHA: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+        TAG_PREFIX: ${{ inputs.tag-prefix }}
+        VERSION: ${{ inputs.version }}
+      run: bash "$GITHUB_ACTION_PATH/create-release.sh"
+      shell: bash

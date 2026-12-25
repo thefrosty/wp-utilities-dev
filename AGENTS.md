@@ -44,6 +44,10 @@ and the README.
   `actions/publish-plugin` runs `bin/plugin-zip.sh` and attaches the zip to the release. CI's `publish-plugin` job builds
   an example plugin with it. Plugins' release zips depend on it, so compare a few plugins' zips before and after a
   change.
+  `actions/create-release` (`create-release.sh`) publishes a release, and its tag, when a `release/<version>` branch is
+  merged. Tags and releases made with a workflow's own token don't start other workflows, so everything that needs the
+  release runs after it in the same job. CI's `create-release` job runs it with the real `gh` against
+  `.github/actions/github-api`, a CI-only stand-in for GitHub's API, so it never makes a real release.
   `actions/edd-release` (`edd-release.sh`) sends a release to a store's EDD download REST route (`POST
   /wp-json/<route>/<download-id>`, Application Password auth, `multipart/form-data`): version, last updated date, the repository and
   release URL, the release notes as HTML (GitHub's Markdown API), the plugin header's requirements, and the file as a link to the release

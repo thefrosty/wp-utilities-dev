@@ -2,7 +2,8 @@ name: Publish plugin
 description: "Builds a WordPress plugin's installable zip with its production Composer dependencies, and attaches it to the release"
 
 # The calling workflow checks out the project first, and runs any build steps of its own (such as npm). When it runs for
-# a release, it needs `permissions: contents: write`. For any other event the zip is only a workflow artifact.
+# a release, it needs `permissions: contents: write`. For any other event the zip is only a workflow artifact, and
+# create-release can attach it to a new release.
 inputs:
   slug:
     default: ${{ github.event.repository.name }}
@@ -45,6 +46,9 @@ outputs:
   file:
     description: 'Path of the zip file'
     value: ${{ steps.build.outputs.file }}
+  files:
+    description: 'Paths of the zip file and its versioned copy, one per line, for create-release'
+    value: ${{ steps.build.outputs.files }}
   version:
     description: 'Version from the plugin''s header'
     value: ${{ steps.build.outputs.version }}
@@ -92,7 +96,12 @@ runs:
         # Only this plugin's zips, in case a job builds more than one.
         rm -rf "$OUTPUT"
         "$GITHUB_ACTION_PATH/../../bin/plugin-zip.sh" "${arguments[@]}"
-        echo "file=$OUTPUT/$SLUG.zip" >> "$GITHUB_OUTPUT"
+        {
+          echo "file=$OUTPUT/$SLUG.zip"
+          echo 'files<<PLUGIN_ZIPS'
+          printf '%s\n' "$OUTPUT"/*.zip
+          echo 'PLUGIN_ZIPS'
+        } >> "$GITHUB_OUTPUT"
       shell: bash
 
     - name: Upload the zip as an artifact
