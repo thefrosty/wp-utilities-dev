@@ -13,6 +13,15 @@ fail() {
 [ -n "${STORE_USER:-}" ] && [ -n "${STORE_PASSWORD:-}" ] || fail 'username and application-password are required.'
 echo "::add-mask::${STORE_PASSWORD}"
 
+# create-release's release, in a workflow that has no release event to read these from.
+if [ -n "${RELEASE_TAG:-}" ]; then
+  release=$(gh api "repos/${REPOSITORY}/releases/tags/${RELEASE_TAG}") || fail "There's no release ${RELEASE_TAG}."
+  TAG=$RELEASE_TAG
+  CHANGELOG=${CHANGELOG:-$(jq -r '.body // ""' <<< "$release")}
+  PUBLISHED_AT=$(jq -r .published_at <<< "$release")
+  RELEASE_URL=$(jq -r .html_url <<< "$release")
+fi
+
 version=${VERSION:-${TAG#v}}
 [ -n "$version" ] || fail 'No version: set the version input, or run the action for a release.'
 

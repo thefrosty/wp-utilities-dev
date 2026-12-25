@@ -232,7 +232,8 @@ credentials or the project's history.
 | `working-directory` | `'.'` | The plugin's root directory. |
 | `token` | the workflow's token | For Composer's GitHub downloads, and to attach the zip. |
 
-Outputs: `file` (the zip's path) and `version` (from the plugin's header).
+Outputs: `file` (the zip's path), `files` (the zip and its versioned copy, one per line) and `version` (from the
+plugin's header).
 
 A plugin with a build step runs it before the action:
 
@@ -265,6 +266,74 @@ plugin's own, so only use what the oldest version in `composer.json` has. To kee
 To build the same zip on your computer, from the last commit, run `./vendor/bin/plugin-zip.sh` in the plugin's
 directory. It writes `build/<directory name>.zip`; `--help` lists the options.
 
+### Create a release
+
+`thefrosty/wp-utilities-dev/actions/create-release@main` publishes a GitHub release when a release branch is merged, so
+merging `release/1.2.3` releases version 1.2.3:
+
+```yaml
+name: Publish
+
+on:
+  pull_request:
+    types: [ closed ]
+    branches: [ main ]
+  # A release that's published by hand.
+  release:
+    types: [ published ]
+  # Builds the zip as a workflow artifact, without a release.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: Build the zip and publish the release
+    # For pull requests, only merged release branches of this repository.
+    if: >-
+      github.event_name != 'pull_request' || (
+        github.event.pull_request.merged &&
+        startsWith(github.head_ref, 'release/') &&
+        github.event.pull_request.head.repo.full_name == github.repository
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+      - id: publish
+        uses: thefrosty/wp-utilities-dev/actions/publish-plugin@main
+      - id: release
+        if: github.event_name == 'pull_request'
+        uses: thefrosty/wp-utilities-dev/actions/create-release@main
+        with:
+          files: ${{ steps.publish.outputs.files }}
+```
+
+- **The version** is the branch's name after the last slash. It has to be the version in the plugin's header.
+- **The tag** starts with a `v` if the last release's does, whether or not the branch's name has one.
+- **The notes** are GitHub's generated release notes.
+- **A version with letters**, such as `1.2.3-RC1`, is a pre-release.
+- **Everything is built first.** If something fails before the release is published, there's no tag and no release. The
+  files are uploaded before it's published, so sites never find a release without its zip. You can run a job again when
+  a later step failed.
+
+GitHub doesn't start other workflows for a tag or release that a workflow made with its own token. So don't put steps that
+need the release in a workflow of their own with `on: release` or `on: push: tags`: add them to this job, after
+create-release.
+
+| Input | Default | |
+|---|---|---|
+| `files` | | Files to attach, one per line. |
+| `version` | the merged branch's name after the last slash | The version to release, for workflows that don't run for a pull request. |
+| `check-version` | `'true'` | Fail when the version isn't the one in the plugin's header. Set it to `'false'` for a package that isn't a plugin. |
+| `tag-prefix` | `'auto'` | `auto` (like the last release), `v` or `none`. |
+| `working-directory` | `'.'` | The plugin's root directory. |
+| `token` | the workflow's token | To create the release. |
+
+Outputs: `tag`, `version` (without a `v`) and `prerelease` (`true` or `false`).
+
 ### EDD download release
 
 `thefrosty/wp-utilities-dev/actions/edd-release@main` updates a plugin's [Easy Digital Downloads](https://easydigitaldownloads.com)
@@ -292,6 +361,16 @@ jobs:
           # file: ${{ steps.publish.outputs.file }}
 ```
 
+After [Create a release](#create-a-release), there's no release event to read the version and notes from, so give it the
+tag. It's empty for a release that's published by hand, and then the event is used:
+
+```yaml
+      - uses: thefrosty/wp-utilities-dev/actions/edd-release@main
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          tag: ${{ steps.release.outputs.tag }}
+```
+
 It sends the store:
 
 - **the version**, from the release tag without a leading `v`;
@@ -317,13 +396,14 @@ It sends the store:
 | `file-url` | the release's `<slug>.zip` | The URL to link with `link`. Must be `https`. |
 | `file-name` | | The download file's name in EDD. Empty keeps its current name; a new file gets the zip's name. |
 | `slug` | the repository's name | The release asset is `<slug>.zip`, as publish-plugin names it. |
+| `tag` | the release event's | The release's tag, for a workflow that doesn't run for a release event. |
 | `version` | the release tag | The version, without a leading `v`. |
 | `changelog` | the release notes | Markdown. Empty leaves the store's changelog alone. |
 | `requirements` | `'true'` | Send the plugin header's requirements. |
 | `plugin-file` | the PHP file with a `Plugin Name` header | The plugin's main file, relative to `working-directory`. |
 | `working-directory` | `'.'` | The plugin's root directory. |
 | `route` | `'edd-release/v1/downloads'` | The store's REST route, without `/wp-json/` or the download ID. |
-| `token` | the workflow's token | For GitHub's Markdown API. |
+| `token` | the workflow's token | For GitHub's API, which has the release and turns the notes into HTML. |
 
 Output: `response`, the store's JSON. A response that isn't `2xx` fails the step and prints it.
 

@@ -1,0 +1,23 @@
+name: GitHub API
+description: "Starts a stand-in for GitHub's API and points gh at it, so CI can create releases without making real ones"
+
+inputs:
+  state:
+    default: '{}'
+    description: 'JSON with the releases and tags the repository has'
+    required: false
+
+runs:
+  using: composite
+  steps:
+    # gh sends requests for github.localhost to http://api.github.localhost, on port 80.
+    - name: Start the API
+      env:
+        STATE: ${{ inputs.state }}
+      run: |
+        echo '127.0.0.1 api.github.localhost' | sudo tee -a /etc/hosts > /dev/null
+        sudo python3 "$GITHUB_ACTION_PATH/server.py" 80 /tmp/github-api.log > /tmp/github-api-server.log 2>&1 &
+        curl --silent --show-error --retry 10 --retry-connrefused --output /dev/null --data "$STATE" \
+          --header 'Content-Type: application/json' http://api.github.localhost/_state
+        echo 'GH_HOST=github.localhost' >> "$GITHUB_ENV"
+      shell: bash

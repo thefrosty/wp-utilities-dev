@@ -99,9 +99,11 @@ jobs:
       - name: The zip has one directory, with only what a site needs
         env:
           FILE: ${{ steps.zip.outputs.file }}
+          FILES: ${{ steps.zip.outputs.files }}
           VERSION: ${{ steps.zip.outputs.version }}
         run: |
           test "$VERSION" = 1.2.3
+          test "$(sort <<< "$FILES")" = "$(printf '%s\n' "${FILE%.zip}-1.2.3.zip" "$FILE" | sort)"
           cmp "$FILE" "${FILE%.zip}-1.2.3.zip"
           unzip -q "$FILE" -d /tmp/plugin-installed && cd /tmp/plugin-installed
           test "$(ls -A)" = example
@@ -345,6 +347,84 @@ jobs:
           grep -qxF 'DB_NAME=site' /tmp/dotenv-test/site/.env
           grep -qxF 'STRIPE_SECRET_KEY=sk_test_two' /tmp/dotenv-test/site/.env
 
+  create-release:
+    name: Create release action
+    runs-on: ubuntu-latest
+    env:
+      SHA: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Start a GitHub API with an earlier release
+        uses: ./.github/actions/github-api
+        with:
+          state: '{"releases": [{"tag_name": "v1.2.2", "draft": false}], "tags": {"v1.2.2": "other", "v1.2.30": "other"}}'
+
+      - name: Make a plugin and its zips
+        run: |
+          mkdir /tmp/release-test && cd /tmp/release-test
+          printf '<?php\n/**\n * Plugin Name: Example\n * Version: 1.2.3\n */\n' > example.php
+          echo 'zip' | tee example.zip > example-1.2.3.zip
+
+      - name: Release it
+        id: release
+        uses: ./actions/create-release
+        with:
+          files: |
+            example.zip
+            example-1.2.3.zip
+          token: test
+          version: 1.2.3
+          working-directory: /tmp/release-test
+
+      - name: The files were uploaded before the release was published
+        env:
+          OUTPUTS: ${{ toJSON(steps.release.outputs) }}
+        run: |
+          diff <(jq --compact-output --sort-keys . <<< "$OUTPUTS") <(echo '{"prerelease":"false","tag":"v1.2.3","version":"1.2.3"}')
+          diff <(grep -oE '^(POST|PATCH) [^?{]+' /tmp/github-api.log | sed -E 's# /repos/[^/]+/[^/]+/# #; s/ $//') - <<'REQUESTS'
+          POST releases
+          POST releases/2/assets
+          POST releases/2/assets
+          PATCH releases/2
+          REQUESTS
+          curl --silent http://api.github.localhost/_state > /tmp/state.json
+          jq --exit-status --arg sha "$SHA" '.tags["v1.2.3"] == $sha' /tmp/state.json
+          jq --exit-status '.releases[0] | (.draft or .prerelease | not) and .body == "Generated notes" and (.assets | length) == 2' /tmp/state.json
+
+      - name: Release it again, like a job that runs again after a later step failed
+        uses: ./actions/create-release
+        with:
+          token: test
+          version: 1.2.3
+          working-directory: /tmp/release-test
+
+      - name: The branch's name has the version, and wrong ones are refused
+        run: |
+          test "$(curl --silent http://api.github.localhost/_state | jq '.releases | length')" = 2
+          script="$GITHUB_WORKSPACE/actions/create-release/create-release.sh"
+          export GH_TOKEN=test GITHUB_OUTPUT=/tmp/outputs REPOSITORY="$GITHUB_REPOSITORY"
+          cd /tmp/release-test
+
+          CHECK_VERSION=false BRANCH=release/v2.0.0-RC1 "$script"
+          curl --silent http://api.github.localhost/_state | jq --exit-status '.releases[0] | .tag_name == "v2.0.0-RC1" and .prerelease'
+
+          # Another version than the header's, no version, a tag of another commit, and a file that doesn't exist.
+          for variables in 'BRANCH=release/1.2.4' 'BRANCH=release/cleanup' 'BRANCH=release/1.2.30 CHECK_VERSION=false' 'BRANCH=release/1.2.3 SHA=new' 'BRANCH=release/1.2.3 FILES=missing.zip'; do
+            # shellcheck disable=SC2086
+            if output=$(env $variables "$script"); then
+              echo "::error::$variables was accepted"
+              exit 1
+            fi
+            echo "Refused: ${output#::error::}"
+          done
+
+          # An upload that fails takes the draft with it.
+          curl --silent --output /dev/null --header 'Content-Type: application/json' --data '{"refuse_uploads": true}' http://api.github.localhost/_state
+          if BRANCH=release/1.2.3 FILES=example.zip "$script"; then exit 1; fi
+          curl --silent http://api.github.localhost/_state | jq --exit-status '.releases == [] and .tags == {}'
+
   edd-release:
     name: EDD download release action
     runs-on: ubuntu-latest
@@ -444,3 +524,31 @@ jobs:
 
       - name: It was refused
         run: test "${{ steps.forbidden.outcome }}" = failure
+
+      - name: Start a GitHub API with a release
+        uses: ./.github/actions/github-api
+        with:
+          state: >-
+            {"releases": [{"tag_name": "v1.2.4", "draft": false, "body": "Notes of v1.2.4",
+            "published_at": "2026-12-24T23:59:59Z", "html_url": "https://github.com/test/example/releases/tag/v1.2.4"}]}
+
+      - name: Send create-release's release
+        uses: ./actions/edd-release
+        with:
+          store-url: http://127.0.0.1:8080
+          download-id: '123'
+          username: deploy
+          application-password: 'abcd efgh "ijkl"'
+          slug: example
+          tag: v1.2.4
+          token: test
+          working-directory: /tmp/edd-plugin
+
+      - name: The store got the release's version, date, notes and links
+        run: |
+          request=/tmp/edd-store/request.json
+          test "$(jq -r .post.version "$request")" = 1.2.4
+          test "$(jq -r .post.last_updated "$request")" = 2026-12-24
+          test "$(jq -r .post.changelog "$request")" = '<p>Notes of v1.2.4</p>'
+          test "$(jq -r .post.release_url "$request")" = https://github.com/test/example/releases/tag/v1.2.4
+          test "$(jq -r .post.file_url "$request")" = "https://github.com/${GITHUB_REPOSITORY}/releases/download/v1.2.4/example.zip"

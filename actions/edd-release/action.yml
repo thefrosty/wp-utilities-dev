@@ -37,6 +37,10 @@ inputs:
     default: ${{ github.event.repository.name }}
     description: 'Plugin slug: the release asset is <slug>.zip'
     required: false
+  tag:
+    default: ''
+    description: 'Tag of the release, e.g. create-release''s tag output, when the workflow doesn''t run for a release event'
+    required: false
   version:
     default: ''
     description: 'Version (default: the release tag without a leading v)'
@@ -63,7 +67,7 @@ inputs:
     required: false
   token:
     default: ${{ github.token }}
-    description: 'Token for GitHub''s Markdown API, which turns the changelog into HTML'
+    description: 'Token for GitHub''s API, which has the release and turns the changelog into HTML'
     required: false
 
 outputs:
@@ -97,6 +101,7 @@ runs:
         SERVER_URL: ${{ github.server_url }}
         TAG: ${{ github.event.release.tag_name || github.ref_name }}
         PUBLISHED_AT: ${{ github.event.release.published_at }}
+        RELEASE_TAG: ${{ inputs.tag }}
         RELEASE_URL: ${{ github.event.release.html_url }}
       run: bash "$GITHUB_ACTION_PATH/edd-release.sh"
       shell: bash
