@@ -10,7 +10,7 @@ Composer links each script into the project's `vendor/bin/`. The scripts used to
 directory and moved here so they stay out of production installs.
 
 There's no PHP library code and no PHPUnit suite: the package is the scripts in `bin/`, the composite GitHub Actions in
-`actions/`, the shared Playwright module in `e2e/` (with `package.json`, installed from GitHub by npm), `composer.json`
+`actions/`, a server script in `server/`, the shared Playwright module in `e2e/` (with `package.json`, installed from GitHub by npm), `composer.json`
 and the README.
 
 ## Code Structure
@@ -66,6 +66,12 @@ and the README.
   Both jobs start their test server with `.github/actions/ssh-server` (sshd on localhost and a key for the runner
   user), a CI-only action kept out of `actions/` so it isn't offered to consumers.
   Don't `export-ignore` `actions/`: Actions downloads the repository archive, which leaves out export-ignored paths.
+- `server/spinupwp/cloudflare-real-ip.sh` - Not a project script and not in `"bin"`: installed by hand on a SpinupWP
+  server (`/usr/local/sbin/cloudflare-real-ip`, weekly cron) to write Cloudflare's ranges as `set_real_ip_from` plus
+  `real_ip_header CF-Connecting-IP` to `/etc/nginx/sites-enabled/cloudflare-real-ip.conf` (`CONF` overrides), then
+  `nginx -t` and reload, restoring the previous file on failure. Its backup stays outside Nginx's directories, since a
+  copy in `sites-enabled/` would be loaded too. `server/spinupwp/README.md` has the install steps. `server/` is
+  `export-ignore`d, so Composer installs leave it out; install it from GitHub.
 - The shared PHPCS standard, `TheFrostyCodingStandard`, lives in
   [thefrosty/coding-standard](https://github.com/thefrosty/coding-standard), not here.
 - `e2e/` - Shared Playwright pieces for live-site browser tests: `config.js` (`createConfig`), `fixtures.js` (analytics
@@ -88,7 +94,7 @@ and the README.
 CI (`.github/workflows/main.yml`) runs on every pull request:
 
 - `composer validate --strict --no-check-lock`
-- `bash -n` on every `bin/*.sh` and `actions/*/*.sh`
+- `bash -n` on every `bin/*.sh`, `actions/*/*.sh` and `server/*/*.sh`
 - every `"bin"` entry exists and is executable
 - every `actions/*/action.yml` parses and is a composite action
 - `node --check` on every `e2e/*.js`
@@ -97,7 +103,7 @@ Run the same checks locally before opening a pull request:
 
 ```
 composer validate --strict --no-check-lock
-for f in bin/*.sh actions/*/*.sh; do bash -n "$f"; done
+for f in bin/*.sh actions/*/*.sh server/*/*.sh; do bash -n "$f"; done
 ```
 
 To try a lint script in a project, run it from the project's root with a stub or real tool on `PATH` and
