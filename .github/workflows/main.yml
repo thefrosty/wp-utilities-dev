@@ -28,7 +28,7 @@ jobs:
 
       - name: Bash syntax check
         run: |
-          for f in bin/*.sh actions/*/*.sh; do
+          for f in bin/*.sh actions/*/*.sh server/*/*.sh; do
             bash -n "$f" && echo "ok: $f"
           done
 

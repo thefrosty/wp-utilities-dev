@@ -522,6 +522,17 @@ files to a [SpinupWP](https://spinupwp.com) site's Nginx include directories as 
 See **[actions/spinupwp-nginx/README.md](actions/spinupwp-nginx/README.md)** for setup, workflow and config examples,
 the inputs and troubleshooting.
 
+## Cloudflare real IP on a SpinupWP server
+
+[`server/spinupwp/cloudflare-real-ip.sh`](server/spinupwp/cloudflare-real-ip.sh) isn't a project script: it's installed
+once on a [SpinupWP](https://spinupwp.com) server and run weekly by cron. It writes Cloudflare's current IP ranges
+(`set_real_ip_from`, `real_ip_header CF-Connecting-IP`) to one file Nginx loads inside `http { }`, so every site behind
+Cloudflare logs and sees the visitor's IP instead of a Cloudflare edge. It tests the config (`nginx -t`) before
+reloading and restores the previous file if the test fails.
+
+See **[server/spinupwp/README.md](server/spinupwp/README.md)** for where the file goes on a SpinupWP server, the install
+steps, how to check it and troubleshooting.
+
 ## Deploy over SSH
 
 `actions/deploy` deploys a project to a server you can SSH into:
