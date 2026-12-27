@@ -287,6 +287,13 @@ jobs:
           grep -qE '^  delete +app/old.php$' ../preview.txt
           test -f "$SITE/app/old.php" && test ! -e "$SITE/app/index.php"
 
+      - name: It doesn't wait for a key in a terminal, where Git opens its output in a viewer
+        working-directory: /tmp/deploy-script/project
+        env:
+          LESS: '-R'
+          TERM: xterm-256color
+        run: timeout 60 script --quiet --return --command "bash '$GITHUB_WORKSPACE/bin/deploy.sh' --dry-run" /dev/null
+
       - name: It stops without an answer, at another project's directory, and when the build isn't complete
         working-directory: /tmp/deploy-script/project
         run: |
