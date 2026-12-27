@@ -25,6 +25,10 @@ and the README.
   (`prepend-autoloader` is `false`, unless composer.json sets it). It works in a temporary directory, so it never changes
   the project's files. It has options in place of the changed-files list, so it doesn't source
   `functions.sh`.
+- `bin/deploy.sh` - Deploys a project from a developer's computer when GitHub Actions can't. It reads the inputs of the
+  project's `actions/deploy` step from the default branch's workflow (with awk), so keep it in step with that action: the
+  same rsync options and rules. It has to work in macOS's Bash 3.2 and awk: no associative arrays, `mapfile`,
+  `${var,,}` or empty arrays. CI's `deploy-script` job runs it against an SSH server on localhost.
 - `bin/eslint.sh` - Lints changed `.js`/`.jsx`/`.mjs`/`.cjs` files. Picks the linter in this order: `JS_LINTER=eslint|standard`;
   ESLint (`npx --no-install eslint --no-warn-ignored`) when the project has an `eslint.config.{js,mjs,cjs,ts,mts,cts}`,
   which is how neostandard runs; otherwise `npx standard`.

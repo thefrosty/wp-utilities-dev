@@ -241,6 +241,84 @@ jobs:
           test -f vendor/autoload.php || { echo "::error::composer install didn't run"; exit 1; }
           test -f deployed.txt || { echo "::error::post-deploy didn't run"; exit 1; }
 
+  deploy-script:
+    name: Deploy script
+    runs-on: ubuntu-latest
+    env:
+      SITE: /tmp/deploy-script/site
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Start an SSH server on localhost
+        uses: ./.github/actions/ssh-server
+        with:
+          # macOS's awk.
+          packages: rsync original-awk
+
+      - name: Make a project with a workflow, and a server copy with files it keeps and files it should lose
+        run: |
+          sudo ln -sf "$(command -v original-awk)" /usr/local/bin/awk
+          printf 'Host testserver\n  HostName localhost\n  User runner\n  IdentityFile ~/deploy_key\n  StrictHostKeyChecking accept-new\n' >> ~/.ssh/config
+          git config --global user.name CI && git config --global user.email ci@example.test
+          mkdir -p /tmp/deploy-script && cd /tmp/deploy-script
+          git init --quiet --bare --initial-branch=main origin.git
+          git clone --quiet origin.git project && cd project && git checkout --quiet -B main
+          mkdir -p .github/workflows app tests
+          printf '.env\ncomposer.lock\nvendor/\n' > .gitignore
+          echo '{"name": "test/site", "require": {}}' > composer.json
+          echo '<?php // new' > app/index.php
+          echo 'test' > tests/test.txt
+          cp "$GITHUB_WORKSPACE/.github/deploy-script-workflow.yml" .github/workflows/deploy.yml
+          git add --all && git commit --quiet --message='First' && git push --quiet origin main
+          printf 'DEPLOY_SSH=testserver\nDEPLOY_PATH="%s"\n' "$SITE" > .env
+          echo '<?php // not committed' > app/draft.php
+          mkdir -p "$SITE"/app "$SITE"/uploads "$SITE"/vendor/composer && cd "$SITE"
+          echo 'SECRET=1' > .env
+          echo 'photo' > uploads/photo.jpg
+          echo '<?php // removed from the project' > app/old.php
+          printf "<?php return array(\n    'root' => array(\n        'name' => 'test/site',\n" > vendor/composer/installed.php
+
+      - name: A preview changes nothing
+        working-directory: /tmp/deploy-script/project
+        run: |
+          bash "$GITHUB_WORKSPACE/bin/deploy.sh" --dry-run | tee ../preview.txt
+          grep -qE '^  add +app/index.php$' ../preview.txt
+          grep -qE '^  delete +app/old.php$' ../preview.txt
+          test -f "$SITE/app/old.php" && test ! -e "$SITE/app/index.php"
+
+      - name: It stops without an answer, at another project's directory, and when the build isn't complete
+        working-directory: /tmp/deploy-script/project
+        run: |
+          refuse() { ! "$@" > ../refused.txt 2>&1 < /dev/null || { cat ../refused.txt; echo "::error::it didn't stop"; exit 1; }; }
+          refuse bash "$GITHUB_WORKSPACE/bin/deploy.sh"
+          grep -q -- '--yes' ../refused.txt
+          mkdir -p /tmp/deploy-script/other/vendor/composer
+          echo "        'name' => 'test/other'," > /tmp/deploy-script/other/vendor/composer/installed.php
+          refuse env DEPLOY_PATH=/tmp/deploy-script/other bash "$GITHUB_WORKSPACE/bin/deploy.sh" --yes
+          grep -q "has 'test/other'" ../refused.txt
+          git rm --quiet app/index.php && git commit --quiet --message='Incomplete' && git push --quiet origin main
+          refuse bash "$GITHUB_WORKSPACE/bin/deploy.sh" --yes
+          grep -q 'app/index.php is missing' ../refused.txt
+          git revert --no-edit HEAD > /dev/null && git push --quiet origin main
+          test -f "$SITE/app/old.php"
+
+      - name: Deploy
+        working-directory: /tmp/deploy-script/project
+        run: bash "$GITHUB_WORKSPACE/bin/deploy.sh" --yes
+
+      - name: Check the server copy
+        run: |
+          cd "$SITE"
+          test -f app/index.php || { echo "::error::the new file wasn't sent"; exit 1; }
+          test ! -e app/old.php || { echo "::error::the removed file wasn't deleted"; exit 1; }
+          test ! -e app/draft.php || { echo "::error::a file that isn't committed was sent"; exit 1; }
+          test ! -e tests || { echo "::error::a hidden directory was sent"; exit 1; }
+          grep -qxF 'SECRET=1' .env || { echo "::error::.env was changed"; exit 1; }
+          test -f uploads/photo.jpg || { echo "::error::uploads were deleted"; exit 1; }
+          test -f vendor/autoload.php || { echo "::error::the packages weren't sent"; exit 1; }
+          grep -qxF 'example.test' deployed.txt || { echo "::error::post-deploy didn't run"; exit 1; }
+
   dotenv:
     name: Dotenv action
     runs-on: ubuntu-latest

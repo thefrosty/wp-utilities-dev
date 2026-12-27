@@ -1,0 +1,40 @@
+# The example project's deploy workflow for CI's "Deploy script" job. bin/deploy.sh reads it. GitHub never runs it.
+name: Deploy
+
+on:
+  push:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+
+      - name: Check the build
+        run: |
+          for file in \
+            app/index.php \
+            vendor/autoload.php; do
+            [ -e "$file" ] || { echo "::error::$file is missing from the build."; exit 1; }
+          done
+
+      # The first matching rule wins.
+      - name: Deploy
+        uses: thefrosty/wp-utilities-dev/actions/deploy@main
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          user: ${{ secrets.DEPLOY_USER }}
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
+          path: ${{ secrets.DEPLOY_PATH }}
+          composer: 'false'
+          filter: |
+            - /.env
+            R /app/***
+            R /vendor/***
+            P *
+            H .gitignore
+            H /tests/
+          post-deploy: echo "${{ vars.SITE_NAME || 'example.test' }}" > deployed.txt
