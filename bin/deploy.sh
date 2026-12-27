@@ -180,6 +180,8 @@ done
 [[ "$(rsync --version 2>/dev/null)" =~ ^rsync\ +version\ v?[3-9] ]] ||
   error "This needs rsync 3, which macOS doesn't come with. Run: brew install rsync (then open a new terminal)."
 
+# In a terminal, Git opens some output in a viewer that waits for a key.
+export GIT_PAGER=cat
 # The same permissions on the server as from GitHub Actions, whatever this computer's default is.
 umask 022
 STAGE=before
