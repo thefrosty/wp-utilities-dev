@@ -18,6 +18,7 @@ Composer links each script into your `vendor/bin` directory.
 |---|---|
 | `clover-results.php` | Fails when the line coverage in a Clover report is below a minimum: `clover-results.php tests/clover.xml 90`. |
 | `create-all-branches.sh` | In CI, fetches and creates local tracking branches for every remote branch. |
+| `deploy.sh` | Deploys a project from your own computer, for when GitHub Actions can't (see [Deploy without GitHub Actions](#deploy-without-github-actions)). |
 | `eslint.sh` | Lints changed JS files (`.js`, `.jsx`, `.mjs`, `.cjs`) with ESLint or standard (see below). |
 | `install-wp-tests.sh` | Installs WordPress and the WordPress PHPUnit test suite: WP-CLI's current scaffold template, which downloads from GitHub, no Subversion needed. |
 | `phpcbf.sh` | Runs `phpcbf` on the PHP files changed against the default branch. |
@@ -581,6 +582,38 @@ steps, how to check it and troubleshooting.
 | `dry-run` | `false` | `true` only lists the changes |
 
 With `composer: true`, `composer.json` and `composer.lock` must be in the workspace, and the server needs PHP and Composer. While Composer runs, the new code is live with the old `vendor/`, so keep dependency changes and code that needs them in separate deploys when that matters.
+
+### Deploy without GitHub Actions
+
+`vendor/bin/deploy.sh` does the same from your own computer, for when Actions can't run: GitHub is down, or the account is out of minutes. It reads the `filter`, `composer`, `composer-command` and `post-deploy` inputs from the project's own workflow, so there's no second copy of them to keep.
+
+**Set it up once:**
+
+1. On a Mac, run `brew install rsync`: macOS doesn't come with rsync 3. You also need Composer.
+2. Check that `ssh user@host` signs in as the user that owns the site's files, without asking for a password.
+3. Add the server to the project's `.env`, which must not be in Git. They're the workflow's `user`, `host` and `path`:
+
+   ```
+   DEPLOY_SSH=user@host
+   DEPLOY_PATH=/home/site/files
+   ```
+
+   For another port or key, use a `Host` from `~/.ssh/config` in place of `user@host`.
+
+**Then, in the project's directory:**
+
+| | Command |
+| --- | --- |
+| Preview, which changes nothing | `vendor/bin/deploy.sh --dry-run` |
+| Deploy: shows the changes, then asks | `vendor/bin/deploy.sh` |
+| Go back to an older commit | `vendor/bin/deploy.sh --ref=COMMIT` |
+
+- It deploys what's merged to the default branch on GitHub, not what's in your checkout. `--branch=NAME` picks another one.
+- It stops when `DEPLOY_PATH` has another project, so a wrong path can't wipe it. It looks for the project's Composer name in `vendor/composer/installed.php` on the server, so the first deploy to a new server has to come from Actions.
+- With `composer: 'false'` it installs the packages in a temporary copy, for the PHP version of `config.platform` or else the workflow's `php-version`.
+- It runs the workflow's step named "Check the build", if there is one. It runs no other steps. It stops when the workflow uses npm or yarn, because rsync would delete what they build from the server.
+- `${{ vars.NAME || 'default' }}` in the commands is filled in from `.env`, or else with the default.
+- It doesn't write a [managed .env block](#managed-env-block), and doesn't run any tests.
 
 ## Managed .env block
 

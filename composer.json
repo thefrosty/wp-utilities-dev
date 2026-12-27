@@ -1,6 +1,6 @@
 {
   "name": "thefrosty/wp-utilities-dev",
-  "description": "Shared development scripts (PHPCS, PHPCBF, PHPStan, Psalm, ESLint, WordPress test suite installer, plugin zip builder) and GitHub Actions for thefrosty/wp-utilities and the packages built on it.",
+  "description": "Shared development scripts (PHPCS, PHPCBF, PHPStan, Psalm, ESLint, WordPress test suite installer, plugin zip builder, deploy without GitHub Actions) and GitHub Actions for thefrosty/wp-utilities and the packages built on it.",
   "type": "library",
   "license": "MIT",
   "authors": [
@@ -21,6 +21,7 @@
   "bin": [
     "bin/clover-results.php",
     "bin/create-all-branches.sh",
+    "bin/deploy.sh",
     "bin/eslint.sh",
     "bin/install-wp-tests.sh",
     "bin/phpcbf.sh",
