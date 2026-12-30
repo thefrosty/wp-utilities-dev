@@ -332,10 +332,30 @@ create-release.
 | `version` | the merged branch's name after the last slash | The version to release, for workflows that don't run for a pull request. |
 | `check-version` | `'true'` | Fail when the version isn't the one in the plugin's header. Set it to `'false'` for a package that isn't a plugin. |
 | `tag-prefix` | `'auto'` | `auto` (like the last release), `v` or `none`. |
+| `share-text` | `'{name} {version} is out.'` | The [text to share](#share-a-release). `{name}` is the plugin's name, or else the repository's. `''` for none. |
+| `share-url` | the release on GitHub | The link below that text, such as the plugin's page. Set it in a private repository, where visitors can't open the release. |
 | `working-directory` | `'.'` | The plugin's root directory. |
 | `token` | the workflow's token | To create the release. |
 
 Outputs: `tag`, `version` (without a `v`) and `prerelease` (`true` or `false`).
+
+#### Share a release
+
+The summary of the workflow run (Actions → the run) then has a short text about the release, with a button to copy it
+and a link that opens X with the post filled in. Nothing is posted by itself, so it needs no X account or API key:
+
+```text
+Example 1.2.3 is out.
+https://github.com/thefrosty/example/releases/tag/1.2.3
+```
+
+Pre-releases don't get one. For another text or link:
+
+```yaml
+with:
+  share-text: 'New: {name} {version}. See what changed:'
+  share-url: 'https://example.com/plugins/example/'
+```
 
 ### EDD download release
 

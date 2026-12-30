@@ -485,6 +485,30 @@ jobs:
           version: 1.2.3
           working-directory: /tmp/release-test
 
+      - name: The summary has a text to share, and a link that opens it in X
+        run: |
+          export REPOSITORY=thefrosty/example-repository TAG=v1.2.3 VERSION=1.2.3
+          script="$GITHUB_WORKSPACE/actions/create-release/share.sh"
+          cd /tmp/release-test
+
+          GITHUB_STEP_SUMMARY=/tmp/summary.md SHARE_TEXT='{name} {version} is out.' bash "$script"
+          diff /tmp/summary.md - <<'SUMMARY'
+          ### Share Example 1.2.3
+
+          ```text
+          Example 1.2.3 is out.
+          https://github.com/thefrosty/example-repository/releases/tag/v1.2.3
+          ```
+
+          Copy the text, or [open it in X](https://x.com/intent/post?text=Example%201.2.3%20is%20out.&url=https%3A%2F%2Fgithub.com%2Fthefrosty%2Fexample-repository%2Freleases%2Ftag%2Fv1.2.3) with the post filled in.
+          SUMMARY
+
+          # Another text and link, in a package without a plugin header.
+          mkdir /tmp/package-test && cd /tmp/package-test
+          GITHUB_STEP_SUMMARY=/tmp/package.md SHARE_TEXT='New: {name} & more' SHARE_URL='https://example.com/?a=1&b=2' bash "$script"
+          grep --fixed-strings --line-regexp 'New: example-repository & more' /tmp/package.md
+          grep --fixed-strings 'text=New%3A%20example-repository%20%26%20more&url=https%3A%2F%2Fexample.com%2F%3Fa%3D1%26b%3D2)' /tmp/package.md
+
       - name: The branch's name has the version, and wrong ones are refused
         run: |
           test "$(curl --silent http://api.github.localhost/_state | jq '.releases | length')" = 2
