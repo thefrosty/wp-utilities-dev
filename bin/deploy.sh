@@ -10,6 +10,8 @@
 
 set -euo pipefail
 
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
 function usage() {
   cat <<'USAGE'
 Usage: deploy.sh [options]
@@ -285,6 +287,11 @@ if [[ -n "$composer_options" ]]; then
     error 'Composer failed.'
   fi
   git -C "$SOURCE" checkout --quiet -- composer.json
+fi
+# The project's own script can't do this here: this package isn't in the copy, which has no development packages.
+if [[ "$ON_SERVER" == false ]] && grep -q 'remove-dev-files[.]php' "$SOURCE/composer.json"; then
+  (cd "$SOURCE" && php "$SCRIPT_DIR/remove-dev-files.php") ||
+    error "Couldn't remove the packages' development files."
 fi
 echo 'Done.'
 

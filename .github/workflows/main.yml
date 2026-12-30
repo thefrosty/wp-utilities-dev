@@ -149,6 +149,88 @@ jobs:
           "$GITHUB_WORKSPACE/bin/plugin-zip.sh" --slug=example --output=/tmp/prepended
           unzip -p /tmp/prepended/example.zip example/vendor/composer/autoload_real.php | grep --quiet 'register(true)'
 
+  remove-dev-files:
+    name: Remove development files script
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Make a project with packages that have development files
+        run: |
+          mkdir -p /tmp/dev-files/packages/{dev,example,linked}/{src,tests} /tmp/dev-files/site
+          cd /tmp/dev-files/packages
+          touch {dev,example,linked}/{phpunit.xml,src/a.txt,tests/a.txt} example/{.editorconfig,.htaccess,Makefile,README.md}
+          mkdir example/docs && touch example/docs/large.pdf
+          echo '{"name": "test/dev", "version": "1.0.0"}' > dev/composer.json
+          echo '{"name": "test/linked", "version": "1.0.0"}' > linked/composer.json
+          # Its autoloader needs src/ and tests/.
+          echo '{"name": "test/example", "version": "1.0.0", "autoload": {"psr-4": {"Example\\": ["src/", "tests/"]}}}' > example/composer.json
+          cat > ../site/composer.json <<JSON
+          {
+            "name": "test/site",
+            "repositories": [
+              {"type": "path", "url": "../packages/dev", "options": {"symlink": false}},
+              {"type": "path", "url": "../packages/example", "options": {"symlink": false}},
+              {"type": "path", "url": "../packages/linked", "options": {"symlink": true}},
+              {"type": "path", "url": "$GITHUB_WORKSPACE", "options": {"symlink": true, "versions": {"thefrosty/wp-utilities-dev": "dev-main"}}}
+            ],
+            "require": {"elliotjreed/disposable-emails-filter": "7.0.75", "test/example": "*", "test/linked": "*"},
+            "require-dev": {"test/dev": "*", "thefrosty/wp-utilities-dev": "dev-main"},
+            "config": {"optimize-autoloader": true, "platform": {"php": "8.4.99"}},
+            "extra": {
+              "remove-dev-files": {
+                "keep": ["test/example/Makefile"],
+                "remove": ["elliotjreed/disposable-emails-filter/bin", "test/example/docs", "test/example/src"]
+              }
+            },
+            "scripts": {
+              "pre-autoload-dump": "f=vendor/thefrosty/wp-utilities-dev/bin/remove-dev-files.php; [ ! -f \$f ] || php \$f"
+            }
+          }
+          JSON
+
+      - name: A Composer install removes them, and nothing else
+        working-directory: /tmp/dev-files/site
+        run: |
+          composer install --no-interaction
+          list() { (cd "$1" && find . -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort | xargs); }
+          check() { test "$(list "$1")" = "$2" || { echo "::error::$1 has: $(list "$1")"; exit 1; }; }
+          check vendor/elliotjreed/disposable-emails-filter 'LICENSE README.md composer.json list.php list.txt src'
+          check vendor/test/example '.htaccess Makefile README.md composer.json src tests'
+          check vendor/test/dev 'composer.json phpunit.xml src tests'
+          check ../packages/linked 'composer.json phpunit.xml src tests'
+
+      - name: An install without development packages keeps them out, and doesn't fail without the script
+        working-directory: /tmp/dev-files/site
+        run: |
+          composer update --no-dev --no-interaction
+          test ! -e vendor/thefrosty/wp-utilities-dev
+          test ! -e vendor/elliotjreed/disposable-emails-filter/tests
+          rm -rf vendor
+          composer update --no-dev --no-interaction
+          test -e vendor/elliotjreed/disposable-emails-filter/tests
+
+      - name: A dry run changes nothing
+        working-directory: /tmp/dev-files/site
+        run: |
+          "$GITHUB_WORKSPACE/bin/remove-dev-files.php" --dry-run | tee ../dry-run.txt
+          grep -q 'elliotjreed/disposable-emails-filter: .*tests' ../dry-run.txt
+          test -e vendor/elliotjreed/disposable-emails-filter/tests
+
+      - name: Wrong settings are refused
+        working-directory: /tmp/dev-files/site
+        run: |
+          for settings in '{"keep": ["example"]}' '{"remove": ["test/example"]}' '{"remove": ["test/example/../linked/src"]}' '{"other": []}'; do
+            jq --argjson settings "$settings" '.extra["remove-dev-files"] = $settings' composer.json > changed.json
+            mv changed.json composer.json
+            if "$GITHUB_WORKSPACE/bin/remove-dev-files.php"; then
+              echo "::error::$settings was accepted"
+              exit 1
+            fi
+          done
+          test -e vendor/elliotjreed/disposable-emails-filter/tests
+
   ci-setup:
     name: CI setup action
     runs-on: ubuntu-latest
@@ -266,7 +348,7 @@ jobs:
           git clone --quiet origin.git project && cd project && git checkout --quiet -B main
           mkdir -p .github/workflows app tests
           printf '.env\ncomposer.lock\nvendor/\n' > .gitignore
-          echo '{"name": "test/site", "require": {}}' > composer.json
+          echo '{"name": "test/site", "require": {"elliotjreed/disposable-emails-filter": "7.0.75"}, "scripts": {"pre-autoload-dump": "[ ! -f remove-dev-files.php ]"}}' > composer.json
           echo '<?php // new' > app/index.php
           echo 'test' > tests/test.txt
           cp "$GITHUB_WORKSPACE/.github/deploy-script-workflow.yml" .github/workflows/deploy.yml
@@ -324,6 +406,8 @@ jobs:
           grep -qxF 'SECRET=1' .env || { echo "::error::.env was changed"; exit 1; }
           test -f uploads/photo.jpg || { echo "::error::uploads were deleted"; exit 1; }
           test -f vendor/autoload.php || { echo "::error::the packages weren't sent"; exit 1; }
+          test -d vendor/elliotjreed/disposable-emails-filter/src || { echo "::error::a package's code wasn't sent"; exit 1; }
+          test ! -e vendor/elliotjreed/disposable-emails-filter/tests || { echo "::error::a package's tests were sent"; exit 1; }
           grep -qxF 'example.test' deployed.txt || { echo "::error::post-deploy didn't run"; exit 1; }
 
   dotenv:
