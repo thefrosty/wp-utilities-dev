@@ -649,29 +649,38 @@ jobs:
         id: ssh
         uses: ./.github/actions/ssh-server
 
+      # Runner images can set some of these themselves (in sshd_config or a drop-in), so the test compares with what
+      # this runner's sshd uses before the action, not with sshd's built-in defaults. The values below are unusual on
+      # purpose, so a runner's own setting can't pass for the action's.
+      - name: Record the runner's own sshd settings
+        run: |
+          sudo sshd -T | grep -iE '^(clientaliveinterval|clientalivecountmax|logingracetime|channeltimeout|unusedconnectiontimeout) ' \
+            | sort | tee /tmp/sshd-before.txt
+          sudo grep -rinE 'clientalive|logingrace|channeltimeout|unusedconnection' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/ || true
+
       - name: Set the timeouts
         uses: ./actions/ssh-timeouts
         with:
           host: localhost
           user: runner
           ssh-key: ${{ steps.ssh.outputs.key }}
-          client-alive-interval: '120'
-          client-alive-count-max: '2'
+          client-alive-interval: '173'
+          client-alive-count-max: '4'
           channel-timeout: 'session=30m'
           unused-connection-timeout: '15m'
-          login-grace-time: '45'
+          login-grace-time: '47'
 
       - name: The drop-in is in place and sshd uses it
         run: |
           file=/etc/ssh/sshd_config.d/10-deploy-ssh-timeouts.conf
           cat "$file"
           test "$(stat -c '%U %a' "$file")" = 'root 644'
-          grep -qxF 'ClientAliveInterval 120' "$file"
+          grep -qxF 'ClientAliveInterval 173' "$file"
           grep -qxF 'ChannelTimeout session=30m' "$file"
           effective=$(sudo sshd -T)
-          grep -qxi 'clientaliveinterval 120' <<< "$effective"
-          grep -qxi 'clientalivecountmax 2' <<< "$effective"
-          grep -qxi 'logingracetime 45' <<< "$effective"
+          grep -qxi 'clientaliveinterval 173' <<< "$effective"
+          grep -qxi 'clientalivecountmax 4' <<< "$effective"
+          grep -qxi 'logingracetime 47' <<< "$effective"
 
       - name: The same settings again
         id: again
@@ -680,11 +689,11 @@ jobs:
           host: localhost
           user: runner
           ssh-key: ${{ steps.ssh.outputs.key }}
-          client-alive-interval: '120'
-          client-alive-count-max: '2'
+          client-alive-interval: '173'
+          client-alive-count-max: '4'
           channel-timeout: 'session=30m'
           unused-connection-timeout: '15m'
-          login-grace-time: '45'
+          login-grace-time: '47'
 
       - name: An invalid value is refused before connecting
         id: invalid
@@ -709,8 +718,10 @@ jobs:
           ssh-key: ${{ steps.ssh.outputs.key }}
           remove: 'true'
 
-      - name: The drop-in is gone and sshd still starts
+      - name: The drop-in is gone, sshd still starts and is back to the runner's own settings
         run: |
           test ! -e /etc/ssh/sshd_config.d/10-deploy-ssh-timeouts.conf
           sudo sshd -t
-          ! sudo sshd -T | grep -qxi 'clientaliveinterval 120'
+          sudo sshd -T | grep -iE '^(clientaliveinterval|clientalivecountmax|logingracetime|channeltimeout|unusedconnectiontimeout) ' \
+            | sort > /tmp/sshd-after.txt
+          diff /tmp/sshd-before.txt /tmp/sshd-after.txt
