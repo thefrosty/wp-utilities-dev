@@ -60,6 +60,11 @@ and the README.
   `actions/spinupwp-nginx` installs a project's `.spinupwp/nginx/{before,server,location,after}/*.conf` into a SpinupWP
   site's Nginx include directories as a sudo user (only files with its `deploy-` prefix), then runs `nginx -t` and
   reloads, restoring the previous files if the test fails; `apply.sh` is the script it runs on the server with sudo.
+  `actions/ssh-timeouts` writes sshd timeout settings (`ClientAliveInterval`, `ClientAliveCountMax`, `ChannelTimeout`,
+  `UnusedConnectionTimeout`, `LoginGraceTime`) to its own `/etc/ssh/sshd_config.d/10-deploy-ssh-timeouts.conf` as a sudo
+  user, runs `sshd -t` and reloads sshd, restoring the previous file on failure (`apply.sh` runs on the server with sudo).
+  sshd keeps the first value it reads, so the file sorts early and the effective values are checked with `sshd -T`.
+  CI's `ssh-timeouts` job runs it against the runner's own sshd.
   `actions/deploy` syncs a project to a server with `rsync --delay-updates --delete-after` (the caller's `filter` rules first, then
   `.git/`, `.github/`, `.claude/`, `node_modules/` and, with `composer: true`, `/vendor/`), then runs `composer install`
   and any `post-deploy` commands over SSH. CI's `deploy` job runs it against an SSH server on localhost.

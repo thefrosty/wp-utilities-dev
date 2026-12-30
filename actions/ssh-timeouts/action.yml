@@ -1,0 +1,113 @@
+name: SSH timeouts
+description: "Sets a server's SSH timeouts (ClientAliveInterval and friends) in an sshd drop-in file as a sudo user, then tests and reloads sshd"
+
+inputs:
+  host:
+    description: 'Server hostname or IP'
+    required: true
+  port:
+    default: '22'
+    description: 'SSH port'
+    required: false
+  user:
+    description: 'A sudo user (on SpinupWP, a sudo user, not a site user)'
+    required: true
+  ssh-key:
+    description: 'Private SSH key for the sudo user'
+    required: true
+  sudo-password:
+    default: ''
+    description: 'The sudo user''s password (empty when sudo needs none)'
+    required: false
+  known-hosts:
+    default: ''
+    description: 'The server''s known_hosts line(s). Empty: the host key is fetched with ssh-keyscan (trust on first use)'
+    required: false
+  client-alive-interval:
+    default: '300'
+    description: 'Seconds of silence from the client before sshd checks it is still there (ClientAliveInterval). Empty: leave unset'
+    required: false
+  client-alive-count-max:
+    default: '3'
+    description: 'Unanswered checks before sshd drops the connection (ClientAliveCountMax). Empty: leave unset'
+    required: false
+  channel-timeout:
+    default: ''
+    description: 'Closes channels idle this long, e.g. "session=1h" (ChannelTimeout, OpenSSH 9.2+). Empty: leave unset'
+    required: false
+  unused-connection-timeout:
+    default: ''
+    description: 'Closes connections with no open channels after this long, e.g. "15m" (UnusedConnectionTimeout, OpenSSH 9.2+). Empty: leave unset'
+    required: false
+  login-grace-time:
+    default: ''
+    description: 'Time allowed to finish logging in, e.g. "30" or "1m" (LoginGraceTime). Empty: leave unset'
+    required: false
+  file-name:
+    default: '10-deploy-ssh-timeouts.conf'
+    description: 'The drop-in in /etc/ssh/sshd_config.d. sshd keeps the first value it reads, so it should sort before other drop-ins'
+    required: false
+  remove:
+    default: 'false'
+    description: '"true" removes the drop-in instead, back to the server''s own settings'
+    required: false
+
+runs:
+  using: composite
+  steps:
+    - name: Set the SSH timeouts
+      shell: bash
+      env:
+        SSH_HOST: ${{ inputs.host }}
+        SSH_PORT: ${{ inputs.port }}
+        SSH_USER: ${{ inputs.user }}
+        SSH_KEY: ${{ inputs.ssh-key }}
+        SUDO_PASSWORD: ${{ inputs.sudo-password }}
+        KNOWN_HOSTS: ${{ inputs.known-hosts }}
+        CLIENT_ALIVE_INTERVAL: ${{ inputs.client-alive-interval }}
+        CLIENT_ALIVE_COUNT_MAX: ${{ inputs.client-alive-count-max }}
+        CHANNEL_TIMEOUT: ${{ inputs.channel-timeout }}
+        UNUSED_CONNECTION_TIMEOUT: ${{ inputs.unused-connection-timeout }}
+        LOGIN_GRACE_TIME: ${{ inputs.login-grace-time }}
+        FILE_NAME: ${{ inputs.file-name }}
+        REMOVE: ${{ inputs.remove }}
+      run: |
+        set -euo pipefail
+        fail() { echo "::error::$1"; exit 1; }
+
+        # sshd's time format: a number, optionally with s, m, h, d or w, repeated (e.g. 1h30m).
+        time='([0-9]+[smhdwSMHDW]?)+'
+        number='^[0-9]*$'
+        [[ "$CLIENT_ALIVE_INTERVAL" =~ $number ]] || fail "client-alive-interval must be a number of seconds."
+        [[ "$CLIENT_ALIVE_COUNT_MAX" =~ $number ]] || fail "client-alive-count-max must be a number."
+        [[ -z "$LOGIN_GRACE_TIME" || "$LOGIN_GRACE_TIME" =~ ^${time}$ ]] || fail "login-grace-time must be a time, e.g. 30 or 1m."
+        [[ -z "$UNUSED_CONNECTION_TIMEOUT" || "$UNUSED_CONNECTION_TIMEOUT" = none || "$UNUSED_CONNECTION_TIMEOUT" =~ ^${time}$ ]] ||
+          fail "unused-connection-timeout must be a time, e.g. 15m, or none."
+        [[ -z "$CHANNEL_TIMEOUT" || "$CHANNEL_TIMEOUT" =~ ^[A-Za-z0-9*@.:-]+=${time}([[:space:]]+[A-Za-z0-9*@.:-]+=${time})*$ ]] ||
+          fail "channel-timeout must be type=time pairs, e.g. session=1h."
+        [[ "$FILE_NAME" =~ ^[A-Za-z0-9._-]+\.conf$ ]] || fail "file-name must be a .conf file name."
+        [[ "$REMOVE" = true || "$REMOVE" = false ]] || fail "remove must be true or false."
+
+        ssh_dir=$(mktemp -d)
+        trap 'rm -rf "$ssh_dir"' EXIT
+        printf '%s\n' "$SSH_KEY" > "${ssh_dir}/key"
+        chmod 600 "${ssh_dir}/key"
+        if [ -n "$KNOWN_HOSTS" ]; then
+          printf '%s\n' "$KNOWN_HOSTS" > "${ssh_dir}/known_hosts"
+        else
+          echo "::notice::No known-hosts input: trusting the host key from ssh-keyscan."
+          ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" > "${ssh_dir}/known_hosts" 2>/dev/null
+        fi
+        ssh_opts=(-i "${ssh_dir}/key" -p "$SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes
+          -o UserKnownHostsFile="${ssh_dir}/known_hosts")
+        remote="/tmp/ssh-timeouts-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+        ssh "${ssh_opts[@]}" "${SSH_USER}@${SSH_HOST}" "rm -rf '${remote}' && mkdir -m 700 '${remote}' && cat > '${remote}/apply.sh'" \
+          < "${GITHUB_ACTION_PATH}/apply.sh"
+
+        # Run apply.sh as root. The sudo password goes in on stdin, never on a command line. The values are
+        # validated above, and quoted with printf %q for the remote shell.
+        args=$(printf '%q ' "$FILE_NAME" "$REMOVE" "$CLIENT_ALIVE_INTERVAL" "$CLIENT_ALIVE_COUNT_MAX" \
+          "$CHANNEL_TIMEOUT" "$UNUSED_CONNECTION_TIMEOUT" "$LOGIN_GRACE_TIME")
+        printf '%s\n' "$SUDO_PASSWORD" | ssh "${ssh_opts[@]}" "${SSH_USER}@${SSH_HOST}" \
+          "sudo -S -p '' bash '${remote}/apply.sh' ${args}; status=\$?; rm -rf '${remote}'; exit \$status"
