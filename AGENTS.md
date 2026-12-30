@@ -50,7 +50,8 @@ and the README.
   change.
   `actions/create-release` (`create-release.sh`) publishes a release, and its tag, when a `release/<version>` branch is
   merged. Tags and releases made with a workflow's own token don't start other workflows, so everything that needs the
-  release runs after it in the same job. CI's `create-release` job runs it with the real `gh` against
+  release runs after it in the same job. `share.sh` then adds a text about the release to the run's summary, to copy or
+  to open in X; it may fail without failing the job. CI's `create-release` job runs it with the real `gh` against
   `.github/actions/github-api`, a CI-only stand-in for GitHub's API, so it never makes a real release.
   `actions/edd-release` (`edd-release.sh`) sends a release to a store's EDD download REST route (`POST
   /wp-json/<route>/<download-id>`, Application Password auth, `multipart/form-data`): version, last updated date, the repository and

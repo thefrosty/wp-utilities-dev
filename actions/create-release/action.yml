@@ -21,6 +21,14 @@ inputs:
     default: 'auto'
     description: 'auto: the tag starts with a v if the last release''s does; v: always; none: never'
     required: false
+  share-text:
+    default: '{name} {version} is out.'
+    description: 'Text about the release for the run''s summary, to copy or to open in X. {name} is the plugin''s name, or else the repository''s. Leave it empty for no text'
+    required: false
+  share-url:
+    default: ''
+    description: 'The link below that text (default: the release on GitHub, which only people with access can open in a private repository)'
+    required: false
   working-directory:
     default: '.'
     description: 'The plugin''s root directory'
@@ -57,4 +65,18 @@ runs:
         TAG_PREFIX: ${{ inputs.tag-prefix }}
         VERSION: ${{ inputs.version }}
       run: bash "$GITHUB_ACTION_PATH/create-release.sh"
+      shell: bash
+
+    # The release is out by now, so a problem here doesn't stop the steps after it, such as edd-release.
+    - name: Write a text to share
+      if: steps.release.outputs.prerelease == 'false' && inputs.share-text != ''
+      continue-on-error: true
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        REPOSITORY: ${{ github.repository }}
+        SHARE_TEXT: ${{ inputs.share-text }}
+        SHARE_URL: ${{ inputs.share-url }}
+        TAG: ${{ steps.release.outputs.tag }}
+        VERSION: ${{ steps.release.outputs.version }}
+      run: bash "$GITHUB_ACTION_PATH/share.sh"
       shell: bash
