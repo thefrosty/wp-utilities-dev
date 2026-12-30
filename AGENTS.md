@@ -34,6 +34,10 @@ and the README.
   which is how neostandard runs; otherwise `npx standard`.
 - `bin/clover-results.php` - Fails when the line coverage in a Clover report is below a minimum percentage. Replaces the
   `tests/clover-results.php` copies in the projects.
+- `bin/remove-dev-files.php` - Removes development files (its `DEVELOPMENT_FILES` list) from the top level of a project's
+  production packages, from the project's `pre-autoload-dump` Composer script. It skips development packages, symlinks, Git
+  checkouts and what a package autoloads; `extra.remove-dev-files` has the project's `keep` and `remove`. Only add names
+  to the list that no package can need on a site. CI's `remove-dev-files` job runs it with real Composer installs.
 - `bin/stylelint.sh` - Lints changed `.css`/`.scss` files with the project's own Stylelint and config
   (`npx --no-install stylelint --allow-empty-input`).
 - `bin/install-wp-tests.sh` - Installs WordPress and its PHPUnit test suite (from wp-cli's scaffold).

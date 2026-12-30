@@ -26,6 +26,7 @@ Composer links each script into your `vendor/bin` directory.
 | `phpstan.sh` | Runs `phpstan analyze` on changed PHP files (excluding `tests/`). |
 | `plugin-zip.sh` | Builds a plugin's installable zip with its production Composer dependencies (see [Publish a plugin](#publish-a-plugin)). |
 | `psalm.sh` | Runs `psalm` on changed PHP files (excluding `tests/`). |
+| `remove-dev-files.php` | Removes the tests, CI workflows and linter settings that Composer packages left in their releases (see [below](#remove-dev-filesphp-development-files-in-packages)). |
 | `stylelint.sh` | Runs the project's Stylelint (`npx --no-install stylelint`) on changed `.css`/`.scss` files. |
 
 The PHP, JS and CSS scripts only lint files changed against the default branch (`develop` unless `--default-branch=…`
@@ -52,6 +53,43 @@ export default neostandard({
   env: ['browser'],
   ignores: ['assets/vendor/**']
 })
+```
+
+### `remove-dev-files.php`: development files in packages
+
+Some packages don't mark their development files as `export-ignore`, so Composer installs their tests, workflows and
+settings on your site too. This removes them after every install and update. Add it to the project's `composer.json`:
+
+```json
+"scripts": {
+  "pre-autoload-dump": "f=vendor/thefrosty/wp-utilities-dev/bin/remove-dev-files.php; [ ! -f $f ] || php $f"
+}
+```
+
+- **Use that event and that path.** `pre-autoload-dump` runs on every install and update, before the optimized autoloader
+  is written, so it doesn't list classes that are gone. `vendor/bin` doesn't exist yet at that point of a first install.
+- **`[ ! -f $f ] ||` skips it with `--no-dev`,** which doesn't install this package. For a build without the files, run
+  `composer install` first and `composer install --no-dev` (or `update`) after it, in the same directory: what the first
+  one removed stays removed. [`deploy.sh`](#deploy-without-github-actions) does it for projects that have this script.
+- **Preview it** with `vendor/bin/remove-dev-files.php --dry-run`.
+
+It only looks at the top level of each production package, for names such as `tests`, `.github`, `phpunit.xml` and
+`.editorconfig` (the whole list is at the top of the [script](bin/remove-dev-files.php)). It keeps READMEs, licenses and
+changelogs, and never touches:
+
+- development packages
+- packages that are symlinks or Git checkouts
+- what a package's autoloader or `bin` needs, so a package that loads classes from `tests/` keeps it
+
+For the rest, name packages or paths in them in `composer.json`:
+
+```json
+"extra": {
+  "remove-dev-files": {
+    "keep": ["acme/whole-package", "acme/package/tests"],
+    "remove": ["acme/package/docs"]
+  }
+}
 ```
 
 ## GitHub Actions
@@ -654,6 +692,7 @@ With `composer: true`, `composer.json` and `composer.lock` must be in the worksp
 - It deploys what's merged to the default branch on GitHub, not what's in your checkout. `--branch=NAME` picks another one.
 - It stops when `DEPLOY_PATH` has another project, so a wrong path can't wipe it. It looks for the project's Composer name in `vendor/composer/installed.php` on the server, so the first deploy to a new server has to come from Actions.
 - With `composer: 'false'` it installs the packages in a temporary copy, for the PHP version of `config.platform` or else the workflow's `php-version`.
+- It removes the packages' development files if `composer.json` has the [`remove-dev-files.php`](#remove-dev-filesphp-development-files-in-packages) script.
 - It runs the workflow's step named "Check the build", if there is one. It runs no other steps. It stops when the workflow uses npm or yarn, because rsync would delete what they build from the server.
 - `${{ vars.NAME || 'default' }}` in the commands is filled in from `.env`, or else with the default.
 - It doesn't write a [managed .env block](#managed-env-block), and doesn't run any tests.

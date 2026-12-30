@@ -1,6 +1,6 @@
 {
   "name": "thefrosty/wp-utilities-dev",
-  "description": "Shared development scripts (PHPCS, PHPCBF, PHPStan, Psalm, ESLint, WordPress test suite installer, plugin zip builder, deploy without GitHub Actions) and GitHub Actions for thefrosty/wp-utilities and the packages built on it.",
+  "description": "Shared development scripts (PHPCS, PHPCBF, PHPStan, Psalm, ESLint, WordPress test suite installer, plugin zip builder, development file remover, deploy without GitHub Actions) and GitHub Actions for thefrosty/wp-utilities and the packages built on it.",
   "type": "library",
   "license": "MIT",
   "authors": [
@@ -29,6 +29,7 @@
     "bin/phpstan.sh",
     "bin/plugin-zip.sh",
     "bin/psalm.sh",
+    "bin/remove-dev-files.php",
     "bin/stylelint.sh"
   ],
   "config": {
