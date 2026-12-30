@@ -67,6 +67,7 @@ Composite actions for CI, used straight from this repository (no Composer instal
 | `thefrosty/wp-utilities-dev/actions/edd-release@main` | Updates an Easy Digital Downloads download on a store with a release: version, dates, changelog, requirements and the file (see [EDD download release](#edd-download-release)). |
 | `thefrosty/wp-utilities-dev/actions/typos@main` | Spell-checks the repository with [crate-ci/typos](https://github.com/crate-ci/typos), using the project's `_typos.toml`. `crate-ci/typos` is pinned only here, so Dependabot updates it in one place. |
 | `thefrosty/wp-utilities-dev/actions/spinupwp-nginx@main` | Deploys a repository's Nginx include files to a [SpinupWP](https://spinupwp.com) site, then tests and reloads Nginx (see [SpinupWP Nginx includes](#spinupwp-nginx-includes)). |
+| `thefrosty/wp-utilities-dev/actions/ssh-timeouts@main` | Sets a server's SSH timeouts (`ClientAliveInterval` and friends) in its own sshd drop-in file, then tests and reloads sshd (see [SSH timeouts](#ssh-timeouts)). |
 | `thefrosty/wp-utilities-dev/actions/deploy@main` | Syncs a project to a server with `rsync --delete`, then runs `composer install` there (see [Deploy over SSH](#deploy-over-ssh)). |
 | `thefrosty/wp-utilities-dev/actions/dotenv@main` | Writes `KEY=value` lines, usually from GitHub secrets, into a managed block of a server's `.env`, leaving its other lines alone (see [Managed .env block](#managed-env-block)). |
 
@@ -522,6 +523,28 @@ files to a [SpinupWP](https://spinupwp.com) site's Nginx include directories as 
 
 See **[actions/spinupwp-nginx/README.md](actions/spinupwp-nginx/README.md)** for setup, workflow and config examples,
 the inputs and troubleshooting.
+
+## SSH timeouts
+
+`thefrosty/wp-utilities-dev/actions/ssh-timeouts@main` sets a server's SSH timeouts as a sudo user. Ubuntu, and so
+[SpinupWP](https://spinupwp.com), leaves `ClientAliveInterval` at `0`, so sshd never checks idle connections. The
+action writes its own drop-in, `/etc/ssh/sshd_config.d/10-deploy-ssh-timeouts.conf`, tests the config (`sshd -t`) and
+reloads sshd, restoring the previous file if the test fails. It defaults to `ClientAliveInterval 300` and
+`ClientAliveCountMax 3`, and can also set `ChannelTimeout`, `UnusedConnectionTimeout` and `LoginGraceTime`.
+
+```yaml
+      - uses: thefrosty/wp-utilities-dev/actions/ssh-timeouts@main
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          user: ${{ secrets.SPINUPWP_SUDO_USER }}
+          ssh-key: ${{ secrets.SPINUPWP_SUDO_SSH_KEY }}
+          sudo-password: ${{ secrets.SPINUPWP_SUDO_PASSWORD }}
+          known-hosts: ${{ secrets.SPINUPWP_KNOWN_HOSTS }}
+          channel-timeout: 'session=1h'
+```
+
+See **[actions/ssh-timeouts/README.md](actions/ssh-timeouts/README.md)** for the inputs, how it works and
+troubleshooting.
 
 ## Cloudflare real IP on a SpinupWP server
 

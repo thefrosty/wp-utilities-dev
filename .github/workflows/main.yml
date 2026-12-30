@@ -637,3 +637,80 @@ jobs:
           test "$(jq -r .post.changelog "$request")" = '<p>Notes of v1.2.4</p>'
           test "$(jq -r .post.release_url "$request")" = https://github.com/test/example/releases/tag/v1.2.4
           test "$(jq -r .post.file_url "$request")" = "https://github.com/${GITHUB_REPOSITORY}/releases/download/v1.2.4/example.zip"
+
+  ssh-timeouts:
+    name: SSH timeouts action
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Start an SSH server on localhost
+        id: ssh
+        uses: ./.github/actions/ssh-server
+
+      - name: Set the timeouts
+        uses: ./actions/ssh-timeouts
+        with:
+          host: localhost
+          user: runner
+          ssh-key: ${{ steps.ssh.outputs.key }}
+          client-alive-interval: '120'
+          client-alive-count-max: '2'
+          channel-timeout: 'session=30m'
+          unused-connection-timeout: '15m'
+          login-grace-time: '45'
+
+      - name: The drop-in is in place and sshd uses it
+        run: |
+          file=/etc/ssh/sshd_config.d/10-deploy-ssh-timeouts.conf
+          cat "$file"
+          test "$(stat -c '%U %a' "$file")" = 'root 644'
+          grep -qxF 'ClientAliveInterval 120' "$file"
+          grep -qxF 'ChannelTimeout session=30m' "$file"
+          effective=$(sudo sshd -T)
+          grep -qxi 'clientaliveinterval 120' <<< "$effective"
+          grep -qxi 'clientalivecountmax 2' <<< "$effective"
+          grep -qxi 'logingracetime 45' <<< "$effective"
+
+      - name: The same settings again
+        id: again
+        uses: ./actions/ssh-timeouts
+        with:
+          host: localhost
+          user: runner
+          ssh-key: ${{ steps.ssh.outputs.key }}
+          client-alive-interval: '120'
+          client-alive-count-max: '2'
+          channel-timeout: 'session=30m'
+          unused-connection-timeout: '15m'
+          login-grace-time: '45'
+
+      - name: An invalid value is refused before connecting
+        id: invalid
+        continue-on-error: true
+        uses: ./actions/ssh-timeouts
+        with:
+          host: localhost
+          user: runner
+          ssh-key: ${{ steps.ssh.outputs.key }}
+          channel-timeout: 'session=soon'
+
+      - name: The invalid run failed and changed nothing
+        run: |
+          test '${{ steps.invalid.outcome }}' = failure
+          grep -qxF 'ChannelTimeout session=30m' /etc/ssh/sshd_config.d/10-deploy-ssh-timeouts.conf
+
+      - name: Remove the drop-in
+        uses: ./actions/ssh-timeouts
+        with:
+          host: localhost
+          user: runner
+          ssh-key: ${{ steps.ssh.outputs.key }}
+          remove: 'true'
+
+      - name: The drop-in is gone and sshd still starts
+        run: |
+          test ! -e /etc/ssh/sshd_config.d/10-deploy-ssh-timeouts.conf
+          sudo sshd -t
+          ! sudo sshd -T | grep -qxi 'clientaliveinterval 120'
