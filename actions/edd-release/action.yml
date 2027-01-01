@@ -46,8 +46,16 @@ inputs:
     description: 'Version (default: the release tag without a leading v)'
     required: false
   changelog:
-    default: ${{ github.event.release.body }}
-    description: 'Changelog in Markdown, turned into HTML for EDD Software Licensing (default: the release notes; empty leaves the changelog alone)'
+    default: ''
+    description: 'Changelog in Markdown, turned into HTML for EDD Software Licensing. Empty: see changelog-source'
+    required: false
+  changelog-source:
+    default: 'auto'
+    description: 'Where the changelog comes from when the changelog input is empty. auto: the version''s section of changelog-file, else the release notes; file: only the file (fails without a section); release: only the release notes; none: leave the store''s changelog alone'
+    required: false
+  changelog-file:
+    default: 'CHANGELOG.md'
+    description: 'Changelog file in working-directory, with a heading per version (## 1.2.3 or ## [1.2.3] - date). Empty: never read a file'
     required: false
   requirements:
     default: 'true'
@@ -93,6 +101,9 @@ runs:
         SLUG: ${{ inputs.slug }}
         VERSION: ${{ inputs.version }}
         CHANGELOG: ${{ inputs.changelog }}
+        CHANGELOG_SOURCE: ${{ inputs.changelog-source }}
+        CHANGELOG_FILE: ${{ inputs.changelog-file }}
+        RELEASE_BODY: ${{ github.event.release.body }}
         REQUIREMENTS: ${{ inputs.requirements }}
         PLUGIN_FILE: ${{ inputs.plugin-file }}
         ROUTE: ${{ inputs.route }}

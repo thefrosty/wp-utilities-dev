@@ -436,7 +436,8 @@ It sends the store:
 
 - **the version**, from the release tag without a leading `v`;
 - **the last updated date**, the day the release was published (`Y-m-d`, UTC);
-- **the changelog**: the release notes, turned into HTML with GitHub's Markdown API, as the release page shows them;
+- **the changelog**, turned into HTML with GitHub's Markdown API: the version's section of the project's
+  `CHANGELOG.md` when it has one, else the release notes (see [The changelog](#the-changelog));
 - **the requirements**: `Requires PHP`, `Requires at least` and `Tested up to` from the plugin's header (`Tested up to`
   falls back to `readme.txt`);
 - **the download file**, with `file-mode`:
@@ -459,7 +460,9 @@ It sends the store:
 | `slug` | the repository's name | The release asset is `<slug>.zip`, as publish-plugin names it. |
 | `tag` | the release event's | The release's tag, for a workflow that doesn't run for a release event. |
 | `version` | the release tag | The version, without a leading `v`. |
-| `changelog` | the release notes | Markdown. Empty leaves the store's changelog alone. |
+| `changelog` | | Markdown, sent as it is. Empty: `changelog-source` decides. |
+| `changelog-source` | `'auto'` | `auto`, `file`, `release` or `none` (see [The changelog](#the-changelog)). |
+| `changelog-file` | `'CHANGELOG.md'` | The changelog file, relative to `working-directory`. Empty never reads a file. |
 | `requirements` | `'true'` | Send the plugin header's requirements. |
 | `plugin-file` | the PHP file with a `Plugin Name` header | The plugin's main file, relative to `working-directory`. |
 | `working-directory` | `'.'` | The plugin's root directory. |
@@ -467,6 +470,28 @@ It sends the store:
 | `token` | the workflow's token | For GitHub's API, which has the release and turns the notes into HTML. |
 
 Output: `response`, the store's JSON. A response that isn't `2xx` fails the step and prints it.
+
+#### The changelog
+
+GitHub's generated release notes link every pull request and author and end with a "Full Changelog" compare link,
+which a store's changelog doesn't need. So, unless the `changelog` input is set, `changelog-source` picks it:
+
+- `auto` (the default): the version's section of `changelog-file`, if the file is there and has one; else the release
+  notes.
+- `file`: only the file's section. The step fails without the file or the section.
+- `release`: only the release notes (the behaviour before `changelog-source`).
+- `none`: no changelog, so the store keeps its own. Before `changelog-source`, an empty `changelog` input did this.
+
+A version's section is everything under its heading, up to the next heading of the same level or higher. The heading
+is the version, with or without `v` or `[ ]`, and may go on after a space, `]` or `:` — so
+[Keep a Changelog](https://keepachangelog.com/)'s `## [1.2.3] - 2026-12-24`, `## 1.2.3 - 2026-12-24`, `## v1.2.3` and
+`### 1.2.3` all match 1.2.3, and `## 1.2.30` or `## 1.2.3-RC1` don't:
+
+```markdown
+## 1.2.3 - 2026-12-24
+
+- Fixed: the thing.
+```
 
 #### The store's route
 
