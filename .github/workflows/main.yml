@@ -746,6 +746,98 @@ jobs:
           test "$(jq -r .post.release_url "$request")" = https://github.com/test/example/releases/tag/v1.2.4
           test "$(jq -r .post.file_url "$request")" = "https://github.com/${GITHUB_REPOSITORY}/releases/download/v1.2.4/example.zip"
 
+      - name: Add a changelog file with a section for v1.2.4
+        run: |
+          printf '%s\n' '# Changelog' '' '## [1.2.40] - 2026-12-30' '' 'Not this one' '' \
+            '## [1.2.4] - 2026-12-24' '' '### Fixed' '' 'From the file' '' '## 1.2.3' '' 'Older' > /tmp/edd-plugin/CHANGELOG.md
+
+      - name: Send the release with the changelog file
+        uses: ./actions/edd-release
+        with:
+          store-url: http://127.0.0.1:8080
+          download-id: '123'
+          username: deploy
+          application-password: 'abcd efgh "ijkl"'
+          slug: example
+          tag: v1.2.4
+          token: test
+          working-directory: /tmp/edd-plugin
+
+      - name: The store got the file's section, not the release notes
+        run: |
+          expected=$(printf '%s\n' '### Fixed' '' 'From the file')
+          test "$(jq -r .post.changelog /tmp/edd-store/request.json)" = "<p>${expected}</p>"
+
+      - name: changelog-source release sends the release notes
+        uses: ./actions/edd-release
+        with:
+          store-url: http://127.0.0.1:8080
+          download-id: '123'
+          username: deploy
+          application-password: 'abcd efgh "ijkl"'
+          slug: example
+          tag: v1.2.4
+          token: test
+          changelog-source: release
+          working-directory: /tmp/edd-plugin
+
+      - name: The store got the release notes
+        run: test "$(jq -r .post.changelog /tmp/edd-store/request.json)" = '<p>Notes of v1.2.4</p>'
+
+      - name: changelog-source none sends no changelog
+        uses: ./actions/edd-release
+        with:
+          store-url: http://127.0.0.1:8080
+          download-id: '123'
+          username: deploy
+          application-password: 'abcd efgh "ijkl"'
+          slug: example
+          tag: v1.2.4
+          token: test
+          changelog-source: none
+          working-directory: /tmp/edd-plugin
+
+      - name: The store got no changelog
+        run: test "$(jq -r '.post.changelog // "none"' /tmp/edd-store/request.json)" = none
+
+      - name: Add a changelog without v1.2.4
+        run: printf '## 1.2.3\n\nOlder\n' > /tmp/edd-plugin/missing-section.md
+
+      - name: A file without the version's section falls back to the release notes
+        uses: ./actions/edd-release
+        with:
+          store-url: http://127.0.0.1:8080
+          download-id: '123'
+          username: deploy
+          application-password: 'abcd efgh "ijkl"'
+          slug: example
+          tag: v1.2.4
+          token: test
+          changelog-file: missing-section.md
+          working-directory: /tmp/edd-plugin
+
+      - name: The store got the release notes again
+        run: test "$(jq -r .post.changelog /tmp/edd-store/request.json)" = '<p>Notes of v1.2.4</p>'
+
+      - name: changelog-source file fails without the version's section
+        id: no-section
+        continue-on-error: true
+        uses: ./actions/edd-release
+        with:
+          store-url: http://127.0.0.1:8080
+          download-id: '123'
+          username: deploy
+          application-password: 'abcd efgh "ijkl"'
+          slug: example
+          tag: v1.2.4
+          token: test
+          changelog-source: file
+          changelog-file: missing-section.md
+          working-directory: /tmp/edd-plugin
+
+      - name: It failed
+        run: test "${{ steps.no-section.outcome }}" = failure
+
   ssh-timeouts:
     name: SSH timeouts action
     runs-on: ubuntu-latest

@@ -17,7 +17,7 @@ echo "::add-mask::${STORE_PASSWORD}"
 if [ -n "${RELEASE_TAG:-}" ]; then
   release=$(gh api "repos/${REPOSITORY}/releases/tags/${RELEASE_TAG}") || fail "There's no release ${RELEASE_TAG}."
   TAG=$RELEASE_TAG
-  CHANGELOG=${CHANGELOG:-$(jq -r '.body // ""' <<< "$release")}
+  RELEASE_BODY=$(jq -r '.body // ""' <<< "$release")
   PUBLISHED_AT=$(jq -r .published_at <<< "$release")
   RELEASE_URL=$(jq -r .html_url <<< "$release")
 fi
@@ -38,6 +38,49 @@ fields=(--form-string "version=${version}" --form-string "last_updated=${last_up
 fields+=(--form-string "repository=${REPOSITORY}")
 if [ -n "${RELEASE_URL:-}" ]; then
   fields+=(--form-string "release_url=${RELEASE_URL}")
+fi
+
+# The section of a changelog file for a version: the lines under its heading (`## 1.2.3`, `## [1.2.3] - 2026-12-24`,
+# `## v1.2.3`…) up to the next heading of the same or a higher level, without the blank lines around them.
+changelog_section() {
+  awk -v version="$2" '
+    function level(line) { match(line, /^#+/); return RLENGTH }
+    BEGIN {
+      escaped = version
+      gsub(/[][\\.+*?(){}|^$]/, "\\\\&", escaped)
+      heading = "^#+[[:space:]]+\\[?v?" escaped "(\\]|:|[[:space:]]|$)"
+    }
+    found && /^#+[[:space:]]/ && level($0) <= depth { exit }
+    found { lines[++count] = $0; if ($0 ~ /[^[:space:]]/) { if (!first) first = count; last = count }; next }
+    $0 ~ heading { found = 1; depth = level($0) }
+    END { for (i = first; first && i <= last; i++) print lines[i] }
+  ' "$1"
+}
+
+# The changelog: the changelog input, else the version's section of the changelog file (which has no links to tags or
+# compare views, unlike GitHub's generated release notes), else the release notes.
+changelog_source=${CHANGELOG_SOURCE:-auto}
+case "$changelog_source" in
+  auto | file | release | none) ;;
+  *) fail "changelog-source must be auto, file, release or none, not '${changelog_source}'." ;;
+esac
+if [ -z "${CHANGELOG:-}" ] && { [ "$changelog_source" = auto ] || [ "$changelog_source" = file ]; }; then
+  if [ -n "${CHANGELOG_FILE:-}" ] && [ -f "$CHANGELOG_FILE" ]; then
+    CHANGELOG=$(changelog_section "$CHANGELOG_FILE" "$version")
+    if [ -n "$CHANGELOG" ]; then
+      echo "Changelog: the ${version} section of ${CHANGELOG_FILE}."
+    elif [ "$changelog_source" = file ]; then
+      fail "${CHANGELOG_FILE} has no section for ${version}, e.g. a '## ${version}' heading."
+    else
+      echo "::notice::${CHANGELOG_FILE} has no section for ${version}: sending the release notes."
+    fi
+  elif [ "$changelog_source" = file ]; then
+    fail "changelog-source is file, but there's no ${CHANGELOG_FILE:-changelog file} in $(pwd)."
+  fi
+fi
+if [ -z "${CHANGELOG:-}" ] && { [ "$changelog_source" = auto ] || [ "$changelog_source" = release ]; }; then
+  CHANGELOG=${RELEASE_BODY:-}
+  [ -z "$CHANGELOG" ] || echo 'Changelog: the release notes.'
 fi
 
 if [ -n "${CHANGELOG:-}" ]; then
